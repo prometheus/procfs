@@ -15,7 +15,13 @@
 
 package procfs
 
-import "testing"
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 const (
 	cpuinfoArm7Legacy = `
@@ -696,5 +702,59 @@ cpu part	: 0xd03
 	_, err = parseCPUInfoARM([]byte("invalid line\n"))
 	if err == nil {
 		t.Errorf("expected error for malformed line, got nil")
+	}
+}
+
+func TestCPUInfoExceeds1MiB(t *testing.T) {
+	orig := parseCPUInfo
+	t.Cleanup(func() { parseCPUInfo = orig })
+	parseCPUInfo = parseCPUInfoX86
+
+	const n = 640
+	flags := strings.Repeat("avx512f ", 220) + "tsc_known_freq"
+
+	var b strings.Builder
+	for i := range n {
+		fmt.Fprintf(&b,
+			"processor\t: %d\n"+
+				"vendor_id\t: AuthenticAMD\n"+
+				"cpu family\t: 26\n"+
+				"model\t\t: 2\n"+
+				"model name\t: AMD EPYC 9845 160-Core Processor\n"+
+				"flags\t\t: %s\n"+
+				"bogomips\t: 3616.00\n"+
+				"power management:\n\n",
+			i, flags,
+		)
+	}
+	content := b.String()
+	if len(content) <= 1024*1024 {
+		t.Fatalf("test fixture must exceed 1 MiB, got %d bytes", len(content))
+	}
+
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "cpuinfo"), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	fs, err := NewFS(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cpuinfo, err := fs.CPUInfo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cpuinfo) != n {
+		t.Fatalf("want %d processors, got %d", n, len(cpuinfo))
+	}
+
+	last := cpuinfo[n-1]
+	if last.Processor != n-1 {
+		t.Errorf("want last processor %d, got %d", n-1, last.Processor)
+	}
+	if last.BogoMips != 3616.0 {
+		t.Errorf("want last bogomips 3616, got %v", last.BogoMips)
 	}
 }

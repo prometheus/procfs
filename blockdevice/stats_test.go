@@ -75,7 +75,7 @@ func TestBlockDevice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expectedNumOfDevices := 16
+	expectedNumOfDevices := 17
 	if len(devices) != expectedNumOfDevices {
 		t.Fatalf(failMsgFormat, "Incorrect number of devices", expectedNumOfDevices, len(devices))
 	}
@@ -95,18 +95,18 @@ func TestBlockDevice(t *testing.T) {
 	if device0stats.WeightedIOTicks != 6088971 {
 		t.Errorf(failMsgFormat, "Incorrect time in queue", 6088971, device0stats.WeightedIOTicks)
 	}
-	device11stats, count, err := blockdevice.SysBlockDeviceStat(devices[11])
+	device12stats, count, err := blockdevice.SysBlockDeviceStat(devices[12])
 	if count != 15 {
 		t.Errorf(failMsgFormat, "Incorrect number of stats read", 15, count)
 	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	if device11stats.WriteSectors != 286915323 {
-		t.Errorf(failMsgFormat, "Incorrect write merges", 286915323, device11stats.WriteSectors)
+	if device12stats.WriteSectors != 286915323 {
+		t.Errorf(failMsgFormat, "Incorrect write merges", 286915323, device12stats.WriteSectors)
 	}
-	if device11stats.DiscardTicks != 12 {
-		t.Errorf(failMsgFormat, "Incorrect discard ticks", 12, device11stats.DiscardTicks)
+	if device12stats.DiscardTicks != 12 {
+		t.Errorf(failMsgFormat, "Incorrect discard ticks", 12, device12stats.DiscardTicks)
 	}
 	blockQueueStatExpected := BlockQueueStats{
 		AddRandom:            1,
@@ -147,7 +147,7 @@ func TestBlockDevice(t *testing.T) {
 		WriteZeroesMaxBytes:  0,
 	}
 
-	blockQueueStat, err := blockdevice.SysBlockDeviceQueueStats(devices[11])
+	blockQueueStat, err := blockdevice.SysBlockDeviceQueueStats(devices[12])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func TestBlockDmInfo(t *testing.T) {
 		t.Fatalf("unexpected BlockQueueStat (-want +got):\n%s", diff)
 	}
 
-	dm1Info, err := blockdevice.SysBlockDeviceMapperInfo(devices[11])
+	dm1Info, err := blockdevice.SysBlockDeviceMapperInfo(devices[12])
 	if err != nil {
 		if pErr, ok := errors.AsType[*os.PathError](err); ok {
 			// Fail the test if there's an error other than PathError.
@@ -231,13 +231,13 @@ func TestSysBlockDeviceSize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	size11, err := blockdevice.SysBlockDeviceSize(devices[11])
+	size12, err := blockdevice.SysBlockDeviceSize(devices[12])
 	if err != nil {
 		t.Fatal(err)
 	}
-	size11Expected := uint64(1920383410176)
-	if size11 != size11Expected {
-		t.Errorf("Incorrect BlockDeviceSize, expected: \n%+v, got: \n%+v", size11Expected, size11)
+	size12Expected := uint64(1920383410176)
+	if size12 != size12Expected {
+		t.Errorf("Incorrect BlockDeviceSize, expected: \n%+v, got: \n%+v", size12Expected, size12)
 	}
 }
 
@@ -251,13 +251,13 @@ func TestSysBlockDeviceRotational(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// devices[11] is "sda" in the fixtures — a rotational HDD (value: 1).
-	rotational11, err := blockdevice.SysBlockDeviceRotational(devices[11])
+	// devices[12] is "sda" in the fixtures — a rotational HDD (value: 1).
+	rotational12, err := blockdevice.SysBlockDeviceRotational(devices[12])
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rotational11 != 1 {
-		t.Errorf("Incorrect rotational value for %s: expected 1, got %d", devices[11], rotational11)
+	if rotational12 != 1 {
+		t.Errorf("Incorrect rotational value for %s: expected 1, got %d", devices[12], rotational12)
 	}
 
 	// devices[0] is "dm-0" — no queue/rotational file; expect an error.

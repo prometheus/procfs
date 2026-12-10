@@ -87,6 +87,10 @@ func (p Proc) FDInfo(fd string) (*ProcFDInfo, error) {
 		InotifyInfos: inotify,
 	}
 
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+
 	return i, nil
 }
 

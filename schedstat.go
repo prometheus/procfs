@@ -92,6 +92,10 @@ func (fs FS) Schedstat() (*Schedstat, error) {
 		}
 	}
 
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+
 	return stats, nil
 }
 

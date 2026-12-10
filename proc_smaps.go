@@ -107,6 +107,10 @@ func (p Proc) procSMapsRollupManual() (ProcSMapsRollup, error) {
 		}
 	}
 
+	if err := scan.Err(); err != nil {
+		return ProcSMapsRollup{}, err
+	}
+
 	return smaps, nil
 }
 

@@ -419,5 +419,9 @@ func parseFscacheinfo(r io.Reader) (*Fscacheinfo, error) {
 		}
 	}
 
+	if err := s.Err(); err != nil {
+		return nil, err
+	}
+
 	return &m, nil
 }

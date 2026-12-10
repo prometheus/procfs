@@ -67,6 +67,11 @@ func (fs FS) NFNetLinkQueue() ([]NFNetLinkQueue, error) {
 		}
 		queue = append(queue, *nFNetLinkQueue)
 	}
+
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+
 	return queue, nil
 }
 

@@ -75,6 +75,11 @@ func parseNetRoute(r io.Reader) ([]NetRouteLine, error) {
 		}
 		routelines = append(routelines, *routeline)
 	}
+
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+
 	return routelines, nil
 }
 

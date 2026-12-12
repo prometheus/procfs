@@ -2341,6 +2341,76 @@ Mode: 644
 Directory: fixtures/proc/fs
 Mode: 755
 # ttar - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Directory: fixtures/proc/fs/cifs
+Mode: 755
+# ttar - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Path: fixtures/proc/fs/cifs/Stats
+Lines: 63
+Resources in use
+CIFS Session: 3
+Share (unique mount targets): 3
+SMB Request/Response Buffer: 3 Pool size: 6
+SMB Small Req/Resp Buffer: 3 Pool size: 30
+Operations (MIDs): 1
+
+2 session 3 share reconnects
+Total vfs operations: 1573 maximum at one time: 4
+
+Max requests in flight: 5
+
+1) \\fileserver.example.com\projects
+SMBs: 1240 since 2026-12-01 09:30:12 UTC
+Bytes read: 52428800  Bytes written: 1048576
+Open files: 7 total (local), 3 open on server
+TreeConnects: 1 total 0 failed
+TreeDisconnects: 0 total 0 failed
+Creates: 211 total 4 failed
+Closes: 204 total 0 failed
+Flushes: 12 total 0 failed
+Reads: 530 total 1 failed
+Writes: 96 total 2 failed
+Locks: 3 total 0 failed
+IOCTLs: 18 total 0 failed
+QueryDirectories: 61 total 7 failed
+ChangeNotifies: 5 total 0 failed
+QueryInfos: 137 total 9 failed
+SetInfos: 22 total 0 failed
+OplockBreaks: 2 sent 0 failed
+
+2) \\fileserver.example.com\backup	DISCONNECTED
+SMBs: 88 since 2026-12-01 09:30:12 UTC
+Bytes read: 0  Bytes written: 4096
+Open files: 0 total (local), 0 open on server
+TreeConnects: 2 total 1 failed
+TreeDisconnects: 1 total 0 failed
+Creates: 6 total 0 failed
+Closes: 6 total 0 failed
+Flushes: 0 total 0 failed
+Reads: 0 total 0 failed
+Writes: 1 total 0 failed
+Locks: 0 total 0 failed
+IOCTLs: 0 total 0 failed
+QueryDirectories: 2 total 0 failed
+ChangeNotifies: 0 total 0 failed
+QueryInfos: 4 total 0 failed
+SetInfos: 0 total 0 failed
+OplockBreaks: 0 sent 0 failed
+
+Max requests in flight: 1
+
+3) \\legacy.example.com\share
+SMBs: 305 since 2026-12-01 09:30:12 UTC Oplocks breaks: 6
+Reads:  44 Bytes: 917504
+Writes: 12 Bytes: 262144
+Flushes: 3
+Locks: 5 HardLinks: 1 Symlinks: 2
+Opens: 40 Closes: 38 Deletes: 4
+Posix Opens: 7 Posix Mkdirs: 8
+Mkdirs: 9 Rmdirs: 10
+Renames: 11 T2 Renames 12
+FindFirst: 13 FNext 14 FClose 15
+Mode: 644
+# ttar - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 Directory: fixtures/proc/fs/fscache
 Mode: 755
 # ttar - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -

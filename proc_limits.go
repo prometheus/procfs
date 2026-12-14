@@ -16,6 +16,7 @@ package procfs
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"os"
 	"regexp"
 	"strconv"
@@ -91,9 +92,14 @@ func (p Proc) Limits() (ProcLimits, error) {
 	}
 	defer f.Close()
 
+	return parseProcLimits(f, f.Name())
+}
+
+func parseProcLimits(r io.Reader, path string) (ProcLimits, error) {
 	var (
-		l = ProcLimits{}
-		s = bufio.NewScanner(f)
+		l   = ProcLimits{}
+		s   = bufio.NewScanner(r)
+		err error
 	)
 
 	s.Scan() // Skip limits header
@@ -101,7 +107,7 @@ func (p Proc) Limits() (ProcLimits, error) {
 	for s.Scan() {
 		fields := limitsMatch.FindStringSubmatch(s.Text())
 		if len(fields) != limitsFields {
-			return ProcLimits{}, fmt.Errorf("%w: couldn't parse %q line %q", ErrFileParse, f.Name(), s.Text())
+			return ProcLimits{}, fmt.Errorf("%w: couldn't parse %q line %q", ErrFileParse, path, s.Text())
 		}
 
 		switch strings.TrimSpace(fields[1]) {

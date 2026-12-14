@@ -14,6 +14,9 @@
 package iscsi_test
 
 import (
+	"os"
+	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -205,4 +208,108 @@ func TestGetStats(t *testing.T) {
 			}
 		}
 	}
+}
+
+func writeRBDFixture(t *testing.T, sysfsRoot, id, pool, name string) {
+	t.Helper()
+	dir := filepath.Join(sysfsRoot, "devices", "rbd", id)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("failed to create rbd fixture dir %q: %v", dir, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "pool"), []byte(pool+"\n"), 0o600); err != nil {
+		t.Fatalf("failed to write pool file: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "name"), []byte(name+"\n"), 0o600); err != nil {
+		t.Fatalf("failed to write name file: %v", err)
+	}
+}
+
+func TestGetRBDMatch(t *testing.T) {
+	t.Run("sparse device IDs", func(t *testing.T) {
+		sysfsRoot := t.TempDir()
+		configfsRoot := t.TempDir()
+		writeRBDFixture(t, sysfsRoot, "2", "iscsi-images", "vol2")
+		writeRBDFixture(t, sysfsRoot, "5", "iscsi-images", "vol5")
+
+		fs, err := iscsi.NewFS(sysfsRoot, configfsRoot)
+		if err != nil {
+			t.Fatalf("failed to create iscsi FS: %v", err)
+		}
+
+		got, err := fs.GetRBDMatch("2", "iscsi-images-vol2")
+		if err != nil {
+			t.Fatalf("GetRBDMatch(2) unexpected error: %v", err)
+		}
+		want := &iscsi.RBD{
+			Name:    "rbd_2",
+			Rnumber: "2",
+			Pool:    "iscsi-images",
+			Image:   "vol2",
+		}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("GetRBDMatch(2) mismatch (-want +got):\n%s", diff)
+		}
+
+		got, err = fs.GetRBDMatch("5", "iscsi-images-vol5")
+		if err != nil {
+			t.Fatalf("GetRBDMatch(5) unexpected error: %v", err)
+		}
+		want = &iscsi.RBD{
+			Name:    "rbd_5",
+			Rnumber: "5",
+			Pool:    "iscsi-images",
+			Image:   "vol5",
+		}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("GetRBDMatch(5) mismatch (-want +got):\n%s", diff)
+		}
+
+		// Device 2 sits at glob index 0; querying rbdNumber "0" must not match it.
+		got, err = fs.GetRBDMatch("0", "iscsi-images-vol2")
+		if err != nil {
+			t.Fatalf("GetRBDMatch(0) unexpected error: %v", err)
+		}
+		if got != nil {
+			t.Errorf("GetRBDMatch(0) unexpectedly matched device 2: %+v", got)
+		}
+
+		// Existing device ID with a non-matching pool-image must not match.
+		got, err = fs.GetRBDMatch("2", "iscsi-images-other")
+		if err != nil {
+			t.Fatalf("GetRBDMatch(2, other) unexpected error: %v", err)
+		}
+		if got != nil {
+			t.Errorf("GetRBDMatch(2, other) unexpectedly matched: %+v", got)
+		}
+	})
+
+	t.Run("more than ten devices with lexicographic glob ordering", func(t *testing.T) {
+		sysfsRoot := t.TempDir()
+		configfsRoot := t.TempDir()
+		for i := range 11 {
+			id := strconv.Itoa(i)
+			writeRBDFixture(t, sysfsRoot, id, "rbd", "img"+id)
+		}
+
+		fs, err := iscsi.NewFS(sysfsRoot, configfsRoot)
+		if err != nil {
+			t.Fatalf("failed to create iscsi FS: %v", err)
+		}
+
+		for _, id := range []string{"0", "1", "2", "9", "10"} {
+			got, err := fs.GetRBDMatch(id, "rbd-img"+id)
+			if err != nil {
+				t.Fatalf("GetRBDMatch(%s) unexpected error: %v", id, err)
+			}
+			want := &iscsi.RBD{
+				Name:    "rbd_" + id,
+				Rnumber: id,
+				Pool:    "rbd",
+				Image:   "img" + id,
+			}
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("GetRBDMatch(%s) mismatch (-want +got):\n%s", id, diff)
+			}
+		}
+	})
 }

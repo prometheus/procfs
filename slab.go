@@ -134,12 +134,7 @@ func parseSlabInfo21(r *bytes.Reader) (SlabInfo, error) {
 		}
 		s.Slabs = append(s.Slabs, slab)
 	}
-
-	if err := scanner.Err(); err != nil {
-		return SlabInfo{}, err
-	}
-
-	return s, nil
+	return s, scanner.Err()
 }
 
 // SlabInfo reads data from `/proc/slabinfo`.

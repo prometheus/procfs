@@ -206,12 +206,7 @@ func parseIPVSBackendStatus(file io.Reader) ([]IPVSBackendStatus, error) {
 			})
 		}
 	}
-
-	if err := scanner.Err(); err != nil {
-		return nil, err
-	}
-
-	return status, nil
+	return status, scanner.Err()
 }
 
 func parseIPPort(s string) (net.IP, uint16, error) {

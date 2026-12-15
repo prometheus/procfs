@@ -92,11 +92,7 @@ func (fs FS) Schedstat() (*Schedstat, error) {
 		}
 	}
 
-	if err := scanner.Err(); err != nil {
-		return nil, err
-	}
-
-	return stats, nil
+	return stats, scanner.Err()
 }
 
 func parseProcSchedstat(contents string) (ProcSchedstat, error) {

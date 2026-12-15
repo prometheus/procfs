@@ -16,13 +16,12 @@ package procfs
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"math"
 	"os"
-	"regexp"
 	"strconv"
-	"strings"
 )
 
 // ProcLimits represents the soft limits for each of the process's resource
@@ -72,12 +71,7 @@ type ProcLimits struct {
 	RealtimeTimeout uint64
 }
 
-const (
-	limitsFields    = 4
-	limitsUnlimited = "unlimited"
-)
-
-var limitsMatch = regexp.MustCompile(`(Max \w+\s??\w*\s?\w*)\s{2,}(\w+)\s+(\w+)`)
+const limitsUnlimited = "unlimited"
 
 // NewLimits returns the current soft limits of the process.
 //
@@ -104,21 +98,8 @@ func parseProcLimits(r io.Reader, path string) (ProcLimits, error) {
 	s.Scan() // Skip limits header
 
 	for s.Scan() {
-		if l.parseLimitRow(s.Bytes()) {
-			continue
-		}
-
-		// Preserve the matching and error behavior for nonstandard rows.
-		fields := limitsMatch.FindStringSubmatch(s.Text())
-		if len(fields) != limitsFields {
-			return ProcLimits{}, fmt.Errorf("%w: couldn't parse %q line %q", ErrFileParse, path, s.Text())
-		}
-		if dst := l.field(strings.TrimSpace(fields[1])); dst != nil {
-			value, err := parseLimitValue(fields[2])
-			if err != nil {
-				return ProcLimits{}, fmt.Errorf("%w: couldn't parse value %q: %w", ErrFileParse, fields[2], err)
-			}
-			*dst = value
+		if err := l.parseLimitRow(s.Bytes()); err != nil {
+			return ProcLimits{}, fmt.Errorf("%w: couldn't parse %q line %q: %w", ErrFileParse, path, s.Text(), err)
 		}
 	}
 
@@ -127,26 +108,35 @@ func parseProcLimits(r io.Reader, path string) (ProcLimits, error) {
 
 // Linux pads the limit name and both values with spaces. Only the soft
 // limit is returned, but the hard limit must still be present.
-func (l *ProcLimits) parseLimitRow(line []byte) bool {
-	name, values, ok := bytes.Cut(line, []byte("  "))
-	if !ok {
-		return false
+func (l *ProcLimits) parseLimitRow(line []byte) error {
+	end := bytes.Index(line, []byte("  "))
+	if tab := bytes.IndexByte(line, '\t'); tab >= 0 && (end < 0 || tab < end) {
+		end = tab
 	}
-	dst := l.field(string(name))
-	if dst == nil {
-		return false
+	if end <= len("Max ") || !bytes.HasPrefix(line, []byte("Max ")) {
+		return errors.New("invalid limit name")
 	}
-	soft, hard, _ := bytes.Cut(bytes.TrimLeft(values, " "), []byte(" "))
-	hard = bytes.TrimLeft(hard, " ")
+
+	values := bytes.TrimSpace(line[end:])
+	sep := bytes.IndexAny(values, " \t")
+	if sep < 0 {
+		return errors.New("expected soft and hard limits")
+	}
+	hard := bytes.TrimSpace(values[sep:])
 	if !bytes.HasPrefix(hard, []byte(limitsUnlimited)) && (len(hard) == 0 || hard[0] < '0' || hard[0] > '9') {
-		return false
+		return errors.New("missing or invalid hard limit")
 	}
-	value, err := parseLimitValue(string(soft))
+
+	dst := l.field(string(line[:end]))
+	if dst == nil {
+		return nil // Ignore unknown resources.
+	}
+	value, err := parseLimitValue(string(values[:sep]))
 	if err != nil {
-		return false
+		return fmt.Errorf("invalid soft limit: %w", err)
 	}
 	*dst = value
-	return true
+	return nil
 }
 
 func (l *ProcLimits) field(name string) *uint64 {

@@ -106,37 +106,55 @@ func parseProcLimits(r io.Reader, path string) (ProcLimits, error) {
 	return l, s.Err()
 }
 
-// Linux pads the limit name and both values with spaces. Only the soft
-// limit is returned, but the hard limit must still be present.
+// Linux prints names with "%-25s ", so a long name may be followed by
+// just one space. Read the fields from the right, skipping optional units.
 func (l *ProcLimits) parseLimitRow(line []byte) error {
-	end := bytes.Index(line, []byte("  "))
-	if tab := bytes.IndexByte(line, '\t'); tab >= 0 && (end < 0 || tab < end) {
-		end = tab
+	rest, hard := popLimitField(bytes.TrimSpace(line))
+	if !isLimitValue(hard) {
+		rest, hard = popLimitField(rest)
+		if !isLimitValue(hard) {
+			return errors.New("missing or invalid hard limit")
+		}
 	}
-	if end <= len("Max ") || !bytes.HasPrefix(line, []byte("Max ")) {
+
+	name, soft := popLimitField(rest)
+	if len(name) <= len("Max ") || !bytes.HasPrefix(line, []byte("Max ")) {
 		return errors.New("invalid limit name")
 	}
-
-	values := bytes.TrimSpace(line[end:])
-	sep := bytes.IndexAny(values, " \t")
-	if sep < 0 {
-		return errors.New("expected soft and hard limits")
-	}
-	hard := bytes.TrimSpace(values[sep:])
-	if !bytes.HasPrefix(hard, []byte(limitsUnlimited)) && (len(hard) == 0 || hard[0] < '0' || hard[0] > '9') {
-		return errors.New("missing or invalid hard limit")
-	}
-
-	dst := l.field(string(line[:end]))
+	dst := l.field(string(name))
 	if dst == nil {
+		// With only one value, the last word of the name looks like the soft limit.
+		if l.field(string(rest)) != nil {
+			return errors.New("expected soft and hard limits")
+		}
 		return nil // Ignore unknown resources.
 	}
-	value, err := parseLimitValue(string(values[:sep]))
+	value, err := parseLimitValue(string(soft))
 	if err != nil {
 		return fmt.Errorf("invalid soft limit: %w", err)
 	}
 	*dst = value
 	return nil
+}
+
+func popLimitField(line []byte) (rest, field []byte) {
+	i := bytes.LastIndexAny(line, " \t")
+	if i < 0 {
+		return nil, line
+	}
+	return bytes.TrimSpace(line[:i]), line[i+1:]
+}
+
+func isLimitValue(s []byte) bool {
+	if string(s) == limitsUnlimited {
+		return true
+	}
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return len(s) > 0
 }
 
 func (l *ProcLimits) field(name string) *uint64 {

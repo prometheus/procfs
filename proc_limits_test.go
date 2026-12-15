@@ -73,6 +73,12 @@ func TestParseProcLimits(t *testing.T) {
 	}{
 		{"header only", "", ProcLimits{}, nil},
 		{"no units or final newline", "Max nice priority  10 20", ProcLimits{NicePriority: 10}, nil},
+		{"single spaces", "Max open files 123 456 files\n", ProcLimits{OpenFiles: 123}, nil},
+		{"only values padded", "Max processes 12                   20                   processes\n", ProcLimits{Processes: 12}, nil},
+		{"unpadded unlimited", "Max core file size unlimited unlimited bytes\n", ProcLimits{CoreFileSize: math.MaxUint64}, nil},
+		{"25-byte name", "Max future resource limit 123 456   \nMax processes  12 20\n", ProcLimits{Processes: 12}, nil},
+		{"longer name with known prefix", "Max open files per process unlimited unlimited files\nMax processes  12 20\n", ProcLimits{Processes: 12}, nil},
+		{"number in name", "Max 32 bit address space size 123 456 bytes\n", ProcLimits{}, nil},
 		{"tabs", "Max open files\t\t123\t456\tfiles\n", ProcLimits{OpenFiles: 123}, nil},
 		{"mixed whitespace", "Max open files\t 123  456 files\n", ProcLimits{OpenFiles: 123}, nil},
 		{"unlimited", "Max processes  unlimited unlimited\n", ProcLimits{Processes: math.MaxUint64}, nil},
@@ -82,6 +88,7 @@ func TestParseProcLimits(t *testing.T) {
 		{"missing values", "Max open files\n", ProcLimits{}, ErrFileParse},
 		{"missing hard limit", "Max processes  12 20\nMax open files  42\n", ProcLimits{}, ErrFileParse},
 		{"units instead of hard limit", "Max open files  42 files\n", ProcLimits{}, ErrFileParse},
+		{"invalid hard limit", "Max open files 42 100x files\n", ProcLimits{}, ErrFileParse},
 		{"invalid number", "Max open files  invalid 42\n", ProcLimits{}, strconv.ErrSyntax},
 		{"overflow", "Max open files  18446744073709551616 unlimited\n", ProcLimits{}, strconv.ErrRange},
 	} {

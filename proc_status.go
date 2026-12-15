@@ -14,7 +14,6 @@
 package procfs
 
 import (
-	"bytes"
 	"math/bits"
 	"slices"
 	"strconv"
@@ -112,16 +111,13 @@ func parseProcStatus(data []byte, pid int) (ProcStatus, error) {
 	s := ProcStatus{PID: pid}
 
 	for line := range strings.SplitSeq(string(data), "\n") {
-		if !bytes.Contains([]byte(line), []byte(":")) {
+		k, v, ok := strings.Cut(line, ":")
+		if !ok {
 			continue
 		}
 
-		kv := strings.SplitN(line, ":", 2)
-
-		// removes spaces
-		k := strings.TrimSpace(kv[0])
-		v := strings.TrimSpace(kv[1])
-		// removes "kB"
+		k = strings.TrimSpace(k)
+		v = strings.TrimSpace(v)
 		v = strings.TrimSuffix(v, " kB")
 
 		if err := s.fillStatus(k, v); err != nil {

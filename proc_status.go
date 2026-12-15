@@ -124,13 +124,7 @@ func parseProcStatus(data []byte, pid int) (ProcStatus, error) {
 		// removes "kB"
 		v = strings.TrimSuffix(v, " kB")
 
-		// value to int when possible
-		// we can skip error check here, 'cause vKBytes is not used when value is a string
-		vKBytes, _ := strconv.ParseUint(v, 10, 64)
-		// convert kB to B
-		vBytes := vKBytes * 1024
-
-		if err := s.fillStatus(k, v, vKBytes, vBytes); err != nil {
+		if err := s.fillStatus(k, v); err != nil {
 			return ProcStatus{}, err
 		}
 	}
@@ -138,10 +132,20 @@ func parseProcStatus(data []byte, pid int) (ProcStatus, error) {
 	return s, nil
 }
 
-func (s *ProcStatus) fillStatus(k, vString string, vUint, vUintBytes uint64) error {
+// Scalar decimal fields historically use the value returned even on parse errors.
+func parseStatusUint(v string) uint64 {
+	n, _ := strconv.ParseUint(v, 10, 64)
+	return n
+}
+
+func parseStatusBytes(v string) uint64 {
+	return parseStatusUint(v) * 1024
+}
+
+func (s *ProcStatus) fillStatus(k, vString string) error {
 	switch k {
 	case "Tgid":
-		s.TGID = int(vUint)
+		s.TGID = int(parseStatusUint(vString))
 	case "Name":
 		s.Name = vString
 	case "Uid":
@@ -167,43 +171,43 @@ func (s *ProcStatus) fillStatus(k, vString string, vUint, vUintBytes uint64) err
 		}
 		s.NSpids = nspids
 	case "VmPeak":
-		s.VmPeak = vUintBytes
+		s.VmPeak = parseStatusBytes(vString)
 	case "VmSize":
-		s.VmSize = vUintBytes
+		s.VmSize = parseStatusBytes(vString)
 	case "VmLck":
-		s.VmLck = vUintBytes
+		s.VmLck = parseStatusBytes(vString)
 	case "VmPin":
-		s.VmPin = vUintBytes
+		s.VmPin = parseStatusBytes(vString)
 	case "VmHWM":
-		s.VmHWM = vUintBytes
+		s.VmHWM = parseStatusBytes(vString)
 	case "VmRSS":
-		s.VmRSS = vUintBytes
+		s.VmRSS = parseStatusBytes(vString)
 	case "RssAnon":
-		s.RssAnon = vUintBytes
+		s.RssAnon = parseStatusBytes(vString)
 	case "RssFile":
-		s.RssFile = vUintBytes
+		s.RssFile = parseStatusBytes(vString)
 	case "RssShmem":
-		s.RssShmem = vUintBytes
+		s.RssShmem = parseStatusBytes(vString)
 	case "VmData":
-		s.VmData = vUintBytes
+		s.VmData = parseStatusBytes(vString)
 	case "VmStk":
-		s.VmStk = vUintBytes
+		s.VmStk = parseStatusBytes(vString)
 	case "VmExe":
-		s.VmExe = vUintBytes
+		s.VmExe = parseStatusBytes(vString)
 	case "VmLib":
-		s.VmLib = vUintBytes
+		s.VmLib = parseStatusBytes(vString)
 	case "VmPTE":
-		s.VmPTE = vUintBytes
+		s.VmPTE = parseStatusBytes(vString)
 	case "VmPMD":
-		s.VmPMD = vUintBytes
+		s.VmPMD = parseStatusBytes(vString)
 	case "VmSwap":
-		s.VmSwap = vUintBytes
+		s.VmSwap = parseStatusBytes(vString)
 	case "HugetlbPages":
-		s.HugetlbPages = vUintBytes
+		s.HugetlbPages = parseStatusBytes(vString)
 	case "voluntary_ctxt_switches":
-		s.VoluntaryCtxtSwitches = vUint
+		s.VoluntaryCtxtSwitches = parseStatusUint(vString)
 	case "nonvoluntary_ctxt_switches":
-		s.NonVoluntaryCtxtSwitches = vUint
+		s.NonVoluntaryCtxtSwitches = parseStatusUint(vString)
 	case "Cpus_allowed_list":
 		s.CpusAllowedList = calcCpusAllowedList(vString)
 	case "CapInh":

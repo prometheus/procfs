@@ -14,6 +14,11 @@
 package procfs
 
 import (
+	"errors"
+	"math"
+	"os"
+	"runtime"
+	"strconv"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -187,4 +192,125 @@ func TestCaps(t *testing.T) {
 			t.Errorf("want %s %d, have %d", test.name, test.want, test.have)
 		}
 	}
+}
+
+func TestParseProcStatus(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		input string
+		want  ProcStatus
+	}{
+		{
+			name: "empty",
+			want: ProcStatus{PID: 42},
+		},
+		{
+			name:  "first colon and no final newline",
+			input: " \tName : worker: 1 \t\nState: S (sleeping)\nPid: 7\nTgid: 12\nVmRSS: 123 kB",
+			want:  ProcStatus{PID: 42, Name: "worker: 1", TGID: 12, VmRSS: 123 * 1024},
+		},
+		{
+			name:  "unknown and truncated lines",
+			input: "Future: not a number\nVmSize: 8 kB\nVmSize\nName:\nVmRSS:",
+			want:  ProcStatus{PID: 42, VmSize: 8 * 1024},
+		},
+		{
+			name:  "ignored decimal errors",
+			input: "Tgid: invalid\nVmRSS: 8 kB\nVmRSS: invalid kB\nvoluntary_ctxt_switches: 18446744073709551616\nnonvoluntary_ctxt_switches: 7",
+			want:  ProcStatus{PID: 42, VoluntaryCtxtSwitches: math.MaxUint64, NonVoluntaryCtxtSwitches: 7},
+		},
+		{
+			name:  "lists and hexadecimal capabilities",
+			input: "Uid:\t1\t2\t3\t4\nGid:\t5\t6\t7\t8\nNSpid:\t42\t1\nCpus_allowed_list: 1-2,5\nCapEff: 800000000000000a\n",
+			want: ProcStatus{
+				PID:             42,
+				UIDs:            [4]uint64{1, 2, 3, 4},
+				GIDs:            [4]uint64{5, 6, 7, 8},
+				NSpids:          []uint64{42, 1},
+				CpusAllowedList: []uint64{1, 2, 5},
+				CapEff:          0x800000000000000a,
+			},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := parseProcStatus([]byte(tt.input), 42)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("unexpected status (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestParseProcStatusError(t *testing.T) {
+	for _, tt := range []struct {
+		field string
+		value string
+		num   string
+		err   error
+	}{
+		{"Uid", "1\tbad\t3\t4", "bad", strconv.ErrSyntax},
+		{"Gid", "1\t2\t3\t18446744073709551616", "18446744073709551616", strconv.ErrRange},
+		{"NSpid", "42\tinvalid", "invalid", strconv.ErrSyntax},
+		{"CapEff", "xyz", "xyz", strconv.ErrSyntax},
+		{"CapBnd", "10000000000000000", "10000000000000000", strconv.ErrRange},
+	} {
+		t.Run(tt.field, func(t *testing.T) {
+			input := "Name: worker\nVmRSS: 8 kB\n" + tt.field + ":\t" + tt.value
+			got, err := parseProcStatus([]byte(input), 42)
+			var numErr *strconv.NumError
+			if !errors.Is(err, tt.err) || !errors.As(err, &numErr) || numErr.Num != tt.num {
+				t.Fatalf("got %v, want %v for %q", err, tt.err, tt.num)
+			}
+			if diff := cmp.Diff(ProcStatus{}, got); diff != "" {
+				t.Errorf("expected zero status on error (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func BenchmarkProcStatus(b *testing.B) {
+	benchmarkProcStatus(b, procTestFixtures, 26231)
+}
+
+func BenchmarkProcStatusSelf(b *testing.B) {
+	if runtime.GOOS != "linux" {
+		b.Skip("requires a live Linux procfs")
+	}
+	benchmarkProcStatus(b, DefaultMountPoint, os.Getpid())
+}
+
+func benchmarkProcStatus(b *testing.B, mountPoint string, pid int) {
+	fs, err := NewFS(mountPoint)
+	if err != nil {
+		b.Fatal(err)
+	}
+	p, err := fs.Proc(pid)
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	b.Run("parse", func(b *testing.B) {
+		data, err := os.ReadFile(p.path("status"))
+		if err != nil {
+			b.Fatal(err)
+		}
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := parseProcStatus(data, p.PID); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+
+	b.Run("full", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := p.NewStatus(); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
 }

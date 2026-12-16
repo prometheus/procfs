@@ -79,8 +79,6 @@ func TestParseProcLimits(t *testing.T) {
 		{"25-byte name", "Max future resource limit 123 456   \nMax processes  12 20\n", ProcLimits{Processes: 12}, nil},
 		{"longer name with known prefix", "Max open files per process unlimited unlimited files\nMax processes  12 20\n", ProcLimits{Processes: 12}, nil},
 		{"number in name", "Max 32 bit address space size 123 456 bytes\n", ProcLimits{}, nil},
-		{"tabs", "Max open files\t\t123\t456\tfiles\n", ProcLimits{OpenFiles: 123}, nil},
-		{"mixed whitespace", "Max open files\t 123  456 files\n", ProcLimits{OpenFiles: 123}, nil},
 		{"unlimited", "Max processes  unlimited unlimited\n", ProcLimits{Processes: math.MaxUint64}, nil},
 		{"max uint64", "Max file size  18446744073709551615 unlimited bytes\n", ProcLimits{FileSize: math.MaxUint64}, nil},
 		{"unknown limit", "Max future limit  unknown unlimited\nMax processes  12 20\n", ProcLimits{Processes: 12}, nil},

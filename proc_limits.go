@@ -109,7 +109,7 @@ func parseProcLimits(r io.Reader, path string) (ProcLimits, error) {
 // Linux prints names with "%-25s ", so a long name may be followed by
 // just one space. Read the fields from the right, skipping optional units.
 func (l *ProcLimits) parseLimitRow(line []byte) error {
-	rest, hard := popLimitField(bytes.TrimSpace(line))
+	rest, hard := popLimitField(bytes.TrimRight(line, " "))
 	if !isLimitValue(hard) {
 		rest, hard = popLimitField(rest)
 		if !isLimitValue(hard) {
@@ -138,11 +138,11 @@ func (l *ProcLimits) parseLimitRow(line []byte) error {
 }
 
 func popLimitField(line []byte) (rest, field []byte) {
-	i := bytes.LastIndexAny(line, " \t")
+	i := bytes.LastIndexByte(line, ' ')
 	if i < 0 {
 		return nil, line
 	}
-	return bytes.TrimSpace(line[:i]), line[i+1:]
+	return bytes.TrimRight(line[:i], " "), line[i+1:]
 }
 
 func isLimitValue(s []byte) bool {

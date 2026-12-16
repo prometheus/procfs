@@ -201,13 +201,37 @@ func TestParseProcStatus(t *testing.T) {
 		want  ProcStatus
 	}{
 		{
+			name:  "thread without PID namespaces",
+			input: "Name:\tworker\nState:\tS (sleeping)\nTgid:\t12\nPid:\t42\nVmRSS:\t     124 kB\n",
+			want:  ProcStatus{PID: 42, Name: "worker", TGID: 12, VmRSS: 124 * 1024},
+		},
+		{
+			name:  "kernel thread with a colon in its name and no memory fields",
+			input: "Name:\tkworker/0:1\nTgid:\t42\nPid:\t42\nNSpid:\t42\nThreads:\t1\nvoluntary_ctxt_switches:\t7\n",
+			want:  ProcStatus{PID: 42, Name: "kworker/0:1", TGID: 42, NSpids: []uint64{42}, VoluntaryCtxtSwitches: 7},
+		},
+		{
+			name: "IDs across namespaces and CPU ranges",
+			input: "Uid:\t1\t2\t3\t4\nGid:\t5\t6\t7\t8\nNSpid:\t42\t1\n" +
+				"CapEff:\t000000000000000a\nCpus_allowed_list:\t1-2,5\n",
+			want: ProcStatus{
+				PID:             42,
+				UIDs:            [4]uint64{1, 2, 3, 4},
+				GIDs:            [4]uint64{5, 6, 7, 8},
+				NSpids:          []uint64{42, 1},
+				CapEff:          0xa,
+				CpusAllowedList: []uint64{1, 2, 5},
+			},
+		},
+		// Synthetic inputs exercise parser compatibility and numeric boundaries.
+		{
 			name: "empty",
 			want: ProcStatus{PID: 42},
 		},
 		{
-			name:  "first colon and no final newline",
-			input: " \tName : worker: 1 \t\nState: S (sleeping)\nPid: 7\nTgid: 12\nVmRSS: 123 kB",
-			want:  ProcStatus{PID: 42, Name: "worker: 1", TGID: 12, VmRSS: 123 * 1024},
+			name:  "extra whitespace and no final newline",
+			input: " \tName : worker \t\nPid: 7\nVmRSS: 123 kB",
+			want:  ProcStatus{PID: 42, Name: "worker", VmRSS: 123 * 1024},
 		},
 		{
 			name:  "unknown and truncated lines",
@@ -220,16 +244,9 @@ func TestParseProcStatus(t *testing.T) {
 			want:  ProcStatus{PID: 42, VoluntaryCtxtSwitches: math.MaxUint64, NonVoluntaryCtxtSwitches: 7},
 		},
 		{
-			name:  "lists and hexadecimal capabilities",
-			input: "Uid:\t1\t2\t3\t4\nGid:\t5\t6\t7\t8\nNSpid:\t42\t1\nCpus_allowed_list: 1-2,5\nCapEff: 800000000000000a\n",
-			want: ProcStatus{
-				PID:             42,
-				UIDs:            [4]uint64{1, 2, 3, 4},
-				GIDs:            [4]uint64{5, 6, 7, 8},
-				NSpids:          []uint64{42, 1},
-				CpusAllowedList: []uint64{1, 2, 5},
-				CapEff:          0x800000000000000a,
-			},
+			name:  "highest bit of a 64-bit capability mask",
+			input: "CapEff:\t8000000000000000\n",
+			want:  ProcStatus{PID: 42, CapEff: 1 << 63},
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -258,7 +275,7 @@ func TestParseProcStatusError(t *testing.T) {
 		{"CapBnd", "10000000000000000", "10000000000000000", strconv.ErrRange},
 	} {
 		t.Run(tt.field, func(t *testing.T) {
-			input := "Name: worker\nVmRSS: 8 kB\n" + tt.field + ":\t" + tt.value
+			input := "Name:\tworker\nTgid:\t42\n" + tt.field + ":\t" + tt.value + "\n"
 			got, err := parseProcStatus([]byte(input), 42)
 			var numErr *strconv.NumError
 			if !errors.Is(err, tt.err) || !errors.As(err, &numErr) || numErr.Num != tt.num {

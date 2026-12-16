@@ -98,7 +98,9 @@ type ProcStatus struct {
 	CapAmb uint64
 }
 
-// NewStatus returns the current status information of the process.
+// NewStatus returns the process status from /proc/[pid]/status.
+//
+// See: https://docs.kernel.org/filesystems/proc.html#process-specific-subdirectories
 func (p Proc) NewStatus() (ProcStatus, error) {
 	data, err := parsers.ReadFileNoStat(p.path("status"))
 	if err != nil {

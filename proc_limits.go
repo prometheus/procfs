@@ -110,11 +110,13 @@ func parseProcLimits(r io.Reader, path string) (ProcLimits, error) {
 // just one space. Read the fields from the right, skipping optional units.
 func (l *ProcLimits) parseLimitRow(line []byte) error {
 	rest, hard := popLimitField(bytes.TrimRight(line, " "))
-	if !isLimitValue(hard) {
+	// Linux prints limits as %lu or "unlimited". Skip the optional unit
+	// before parsing so ordinary rows don't allocate a strconv.NumError.
+	if len(hard) > 0 && (hard[0] < '0' || hard[0] > '9') && string(hard) != limitsUnlimited {
 		rest, hard = popLimitField(rest)
-		if !isLimitValue(hard) {
-			return errors.New("missing or invalid hard limit")
-		}
+	}
+	if _, err := parseLimitValue(string(hard)); err != nil {
+		return fmt.Errorf("invalid hard limit: %w", err)
 	}
 
 	name, soft := popLimitField(rest)
@@ -143,18 +145,6 @@ func popLimitField(line []byte) (rest, field []byte) {
 		return nil, line
 	}
 	return bytes.TrimRight(line[:i], " "), line[i+1:]
-}
-
-func isLimitValue(s []byte) bool {
-	if string(s) == limitsUnlimited {
-		return true
-	}
-	for _, c := range s {
-		if c < '0' || c > '9' {
-			return false
-		}
-	}
-	return len(s) > 0
 }
 
 func (l *ProcLimits) field(name string) *uint64 {

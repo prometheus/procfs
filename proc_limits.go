@@ -15,11 +15,13 @@ package procfs
 
 import (
 	"bufio"
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
+	"math"
 	"os"
-	"regexp"
 	"strconv"
-	"strings"
 )
 
 // ProcLimits represents the soft limits for each of the process's resource
@@ -69,12 +71,7 @@ type ProcLimits struct {
 	RealtimeTimeout uint64
 }
 
-const (
-	limitsFields    = 4
-	limitsUnlimited = "unlimited"
-)
-
-var limitsMatch = regexp.MustCompile(`(Max \w+\s??\w*\s?\w*)\s{2,}(\w+)\s+(\w+)`)
+const limitsUnlimited = "unlimited"
 
 // NewLimits returns the current soft limits of the process.
 //
@@ -91,68 +88,106 @@ func (p Proc) Limits() (ProcLimits, error) {
 	}
 	defer f.Close()
 
-	var (
-		l = ProcLimits{}
-		s = bufio.NewScanner(f)
-	)
+	return parseProcLimits(f, f.Name())
+}
+
+func parseProcLimits(r io.Reader, path string) (ProcLimits, error) {
+	var l ProcLimits
+	s := bufio.NewScanner(r)
 
 	s.Scan() // Skip limits header
 
 	for s.Scan() {
-		fields := limitsMatch.FindStringSubmatch(s.Text())
-		if len(fields) != limitsFields {
-			return ProcLimits{}, fmt.Errorf("%w: couldn't parse %q line %q", ErrFileParse, f.Name(), s.Text())
-		}
-
-		switch strings.TrimSpace(fields[1]) {
-		case "Max cpu time":
-			l.CPUTime, err = parseUint(fields[2])
-		case "Max file size":
-			l.FileSize, err = parseUint(fields[2])
-		case "Max data size":
-			l.DataSize, err = parseUint(fields[2])
-		case "Max stack size":
-			l.StackSize, err = parseUint(fields[2])
-		case "Max core file size":
-			l.CoreFileSize, err = parseUint(fields[2])
-		case "Max resident set":
-			l.ResidentSet, err = parseUint(fields[2])
-		case "Max processes":
-			l.Processes, err = parseUint(fields[2])
-		case "Max open files":
-			l.OpenFiles, err = parseUint(fields[2])
-		case "Max locked memory":
-			l.LockedMemory, err = parseUint(fields[2])
-		case "Max address space":
-			l.AddressSpace, err = parseUint(fields[2])
-		case "Max file locks":
-			l.FileLocks, err = parseUint(fields[2])
-		case "Max pending signals":
-			l.PendingSignals, err = parseUint(fields[2])
-		case "Max msgqueue size":
-			l.MsqqueueSize, err = parseUint(fields[2])
-		case "Max nice priority":
-			l.NicePriority, err = parseUint(fields[2])
-		case "Max realtime priority":
-			l.RealtimePriority, err = parseUint(fields[2])
-		case "Max realtime timeout":
-			l.RealtimeTimeout, err = parseUint(fields[2])
-		}
-		if err != nil {
-			return ProcLimits{}, err
+		if err := l.parseLimitRow(s.Bytes()); err != nil {
+			return ProcLimits{}, fmt.Errorf("%w: couldn't parse %q line %q: %w", ErrFileParse, path, s.Text(), err)
 		}
 	}
 
 	return l, s.Err()
 }
 
-func parseUint(s string) (uint64, error) {
-	if s == limitsUnlimited {
-		return 18446744073709551615, nil
+// Linux prints names with "%-25s ", so a long name may be followed by
+// just one space. Read the fields from the right, skipping optional units.
+func (l *ProcLimits) parseLimitRow(line []byte) error {
+	rest, hard := popLimitField(bytes.TrimRight(line, " "))
+	// Linux prints limits as %lu or "unlimited". Skip the optional unit
+	// before parsing so ordinary rows don't allocate a strconv.NumError.
+	if len(hard) > 0 && (hard[0] < '0' || hard[0] > '9') && string(hard) != limitsUnlimited {
+		rest, hard = popLimitField(rest)
 	}
-	i, err := strconv.ParseUint(s, 10, 64)
+	if _, err := parseLimitValue(string(hard)); err != nil {
+		return fmt.Errorf("invalid hard limit: %w", err)
+	}
+
+	name, soft := popLimitField(rest)
+	if len(name) <= len("Max ") || !bytes.HasPrefix(line, []byte("Max ")) {
+		return errors.New("invalid limit name")
+	}
+	dst := l.field(string(name))
+	if dst == nil {
+		// With only one value, the last word of the name looks like the soft limit.
+		if l.field(string(rest)) != nil {
+			return errors.New("expected soft and hard limits")
+		}
+		return nil // Ignore unknown resources.
+	}
+	value, err := parseLimitValue(string(soft))
 	if err != nil {
-		return 0, fmt.Errorf("%w: couldn't parse value %q: %w", ErrFileParse, s, err)
+		return fmt.Errorf("invalid soft limit: %w", err)
 	}
-	return i, nil
+	*dst = value
+	return nil
+}
+
+func popLimitField(line []byte) (rest, field []byte) {
+	i := bytes.LastIndexByte(line, ' ')
+	if i < 0 {
+		return nil, line
+	}
+	return bytes.TrimRight(line[:i], " "), line[i+1:]
+}
+
+func (l *ProcLimits) field(name string) *uint64 {
+	switch name {
+	case "Max cpu time":
+		return &l.CPUTime
+	case "Max file size":
+		return &l.FileSize
+	case "Max data size":
+		return &l.DataSize
+	case "Max stack size":
+		return &l.StackSize
+	case "Max core file size":
+		return &l.CoreFileSize
+	case "Max resident set":
+		return &l.ResidentSet
+	case "Max processes":
+		return &l.Processes
+	case "Max open files":
+		return &l.OpenFiles
+	case "Max locked memory":
+		return &l.LockedMemory
+	case "Max address space":
+		return &l.AddressSpace
+	case "Max file locks":
+		return &l.FileLocks
+	case "Max pending signals":
+		return &l.PendingSignals
+	case "Max msgqueue size":
+		return &l.MsqqueueSize
+	case "Max nice priority":
+		return &l.NicePriority
+	case "Max realtime priority":
+		return &l.RealtimePriority
+	case "Max realtime timeout":
+		return &l.RealtimeTimeout
+	}
+	return nil
+}
+
+func parseLimitValue(s string) (uint64, error) {
+	if s == limitsUnlimited {
+		return math.MaxUint64, nil
+	}
+	return strconv.ParseUint(s, 10, 64)
 }

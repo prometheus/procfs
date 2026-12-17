@@ -75,7 +75,7 @@ func parseNetRoute(r io.Reader) ([]NetRouteLine, error) {
 		}
 		routelines = append(routelines, *routeline)
 	}
-	return routelines, nil
+	return routelines, scanner.Err()
 }
 
 func parseNetRouteLine(fields []string) (*NetRouteLine, error) {

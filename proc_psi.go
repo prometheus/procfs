@@ -98,5 +98,5 @@ func parsePSIStats(r io.Reader) (PSIStats, error) {
 		}
 	}
 
-	return psiStats, nil
+	return psiStats, scanner.Err()
 }

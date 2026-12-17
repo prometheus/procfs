@@ -79,7 +79,7 @@ func parseConntrackStat(r io.Reader) ([]ConntrackStatEntry, error) {
 		entries = append(entries, *conntrackEntry)
 	}
 
-	return entries, nil
+	return entries, scanner.Err()
 }
 
 // Parses a ConntrackStatEntry from given array of fields.

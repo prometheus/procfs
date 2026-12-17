@@ -87,7 +87,7 @@ func (p Proc) FDInfo(fd string) (*ProcFDInfo, error) {
 		InotifyInfos: inotify,
 	}
 
-	return i, nil
+	return i, scanner.Err()
 }
 
 // InotifyInfo represents a single inotify line in the fdinfo file.

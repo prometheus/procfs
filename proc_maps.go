@@ -205,5 +205,5 @@ func (p Proc) ProcMaps() ([]*ProcMap, error) {
 		maps = append(maps, m)
 	}
 
-	return maps, nil
+	return maps, scan.Err()
 }

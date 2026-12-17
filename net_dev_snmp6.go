@@ -63,9 +63,9 @@ func newNetDevSNMP6(dir string) (NetDevSNMP6, error) {
 		if err != nil {
 			return netDevSNMP6, err
 		}
-		defer f.Close()
 
 		netDevSNMP6[iFaceFile.Name()], err = parseNetDevSNMP6Stats(f)
+		f.Close()
 		if err != nil {
 			return netDevSNMP6, err
 		}

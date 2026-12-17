@@ -98,36 +98,32 @@ type ProcStatus struct {
 	CapAmb uint64
 }
 
-// NewStatus returns the current status information of the process.
+// NewStatus returns the process status from /proc/[pid]/status.
+//
+// See: https://docs.kernel.org/filesystems/proc.html#process-specific-subdirectories
 func (p Proc) NewStatus() (ProcStatus, error) {
 	data, err := parsers.ReadFileNoStat(p.path("status"))
 	if err != nil {
 		return ProcStatus{}, err
 	}
 
-	s := ProcStatus{PID: p.PID}
+	return parseProcStatus(data, p.PID)
+}
 
-	for line := range strings.SplitSeq(string(data), "\n") {
-		if !bytes.Contains([]byte(line), []byte(":")) {
+func parseProcStatus(data []byte, pid int) (ProcStatus, error) {
+	s := ProcStatus{PID: pid}
+
+	for line := range bytes.SplitSeq(data, []byte("\n")) {
+		k, v, ok := bytes.Cut(line, []byte(":"))
+		if !ok {
 			continue
 		}
 
-		kv := strings.SplitN(line, ":", 2)
+		k = bytes.TrimSpace(k)
+		v = bytes.TrimSpace(v)
+		v = bytes.TrimSuffix(v, []byte(" kB"))
 
-		// removes spaces
-		k := strings.TrimSpace(kv[0])
-		v := strings.TrimSpace(kv[1])
-		// removes "kB"
-		v = strings.TrimSuffix(v, " kB")
-
-		// value to int when possible
-		// we can skip error check here, 'cause vKBytes is not used when value is a string
-		vKBytes, _ := strconv.ParseUint(v, 10, 64)
-		// convert kB to B
-		vBytes := vKBytes * 1024
-
-		err = s.fillStatus(k, v, vKBytes, vBytes)
-		if err != nil {
+		if err := s.fillStatus(k, v); err != nil {
 			return ProcStatus{}, err
 		}
 	}
@@ -135,101 +131,112 @@ func (p Proc) NewStatus() (ProcStatus, error) {
 	return s, nil
 }
 
-func (s *ProcStatus) fillStatus(k, vString string, vUint, vUintBytes uint64) error {
-	switch k {
+// Scalar decimal fields historically use the value returned even on parse errors.
+func parseStatusUint(v []byte) uint64 {
+	n, _ := strconv.ParseUint(string(v), 10, 64)
+	return n
+}
+
+func parseStatusBytes(v []byte) uint64 {
+	return parseStatusUint(v) * 1024
+}
+
+func parseStatusIDs(v []byte, ids *[4]uint64) error {
+	i := 0
+	for id := range bytes.SplitSeq(v, []byte("\t")) {
+		var err error
+		ids[i], err = strconv.ParseUint(string(id), 10, bits.UintSize)
+		if err != nil {
+			return err
+		}
+		i++
+	}
+	return nil
+}
+
+func (s *ProcStatus) fillStatus(k, v []byte) error {
+	switch string(k) {
 	case "Tgid":
-		s.TGID = int(vUint)
+		s.TGID = int(parseStatusUint(v))
 	case "Name":
-		s.Name = vString
+		s.Name = string(v)
 	case "Uid":
-		var err error
-		for i, v := range strings.Split(vString, "\t") {
-			s.UIDs[i], err = strconv.ParseUint(v, 10, bits.UintSize)
-			if err != nil {
-				return err
-			}
-		}
+		return parseStatusIDs(v, &s.UIDs)
 	case "Gid":
-		var err error
-		for i, v := range strings.Split(vString, "\t") {
-			s.GIDs[i], err = strconv.ParseUint(v, 10, bits.UintSize)
-			if err != nil {
-				return err
-			}
-		}
+		return parseStatusIDs(v, &s.GIDs)
 	case "NSpid":
-		nspids, err := calcNSPidsList(vString)
+		nspids, err := calcNSPidsList(v)
 		if err != nil {
 			return err
 		}
 		s.NSpids = nspids
 	case "VmPeak":
-		s.VmPeak = vUintBytes
+		s.VmPeak = parseStatusBytes(v)
 	case "VmSize":
-		s.VmSize = vUintBytes
+		s.VmSize = parseStatusBytes(v)
 	case "VmLck":
-		s.VmLck = vUintBytes
+		s.VmLck = parseStatusBytes(v)
 	case "VmPin":
-		s.VmPin = vUintBytes
+		s.VmPin = parseStatusBytes(v)
 	case "VmHWM":
-		s.VmHWM = vUintBytes
+		s.VmHWM = parseStatusBytes(v)
 	case "VmRSS":
-		s.VmRSS = vUintBytes
+		s.VmRSS = parseStatusBytes(v)
 	case "RssAnon":
-		s.RssAnon = vUintBytes
+		s.RssAnon = parseStatusBytes(v)
 	case "RssFile":
-		s.RssFile = vUintBytes
+		s.RssFile = parseStatusBytes(v)
 	case "RssShmem":
-		s.RssShmem = vUintBytes
+		s.RssShmem = parseStatusBytes(v)
 	case "VmData":
-		s.VmData = vUintBytes
+		s.VmData = parseStatusBytes(v)
 	case "VmStk":
-		s.VmStk = vUintBytes
+		s.VmStk = parseStatusBytes(v)
 	case "VmExe":
-		s.VmExe = vUintBytes
+		s.VmExe = parseStatusBytes(v)
 	case "VmLib":
-		s.VmLib = vUintBytes
+		s.VmLib = parseStatusBytes(v)
 	case "VmPTE":
-		s.VmPTE = vUintBytes
+		s.VmPTE = parseStatusBytes(v)
 	case "VmPMD":
-		s.VmPMD = vUintBytes
+		s.VmPMD = parseStatusBytes(v)
 	case "VmSwap":
-		s.VmSwap = vUintBytes
+		s.VmSwap = parseStatusBytes(v)
 	case "HugetlbPages":
-		s.HugetlbPages = vUintBytes
+		s.HugetlbPages = parseStatusBytes(v)
 	case "voluntary_ctxt_switches":
-		s.VoluntaryCtxtSwitches = vUint
+		s.VoluntaryCtxtSwitches = parseStatusUint(v)
 	case "nonvoluntary_ctxt_switches":
-		s.NonVoluntaryCtxtSwitches = vUint
+		s.NonVoluntaryCtxtSwitches = parseStatusUint(v)
 	case "Cpus_allowed_list":
-		s.CpusAllowedList = calcCpusAllowedList(vString)
+		s.CpusAllowedList = calcCpusAllowedList(string(v))
 	case "CapInh":
 		var err error
-		s.CapInh, err = strconv.ParseUint(vString, 16, 64)
+		s.CapInh, err = strconv.ParseUint(string(v), 16, 64)
 		if err != nil {
 			return err
 		}
 	case "CapPrm":
 		var err error
-		s.CapPrm, err = strconv.ParseUint(vString, 16, 64)
+		s.CapPrm, err = strconv.ParseUint(string(v), 16, 64)
 		if err != nil {
 			return err
 		}
 	case "CapEff":
 		var err error
-		s.CapEff, err = strconv.ParseUint(vString, 16, 64)
+		s.CapEff, err = strconv.ParseUint(string(v), 16, 64)
 		if err != nil {
 			return err
 		}
 	case "CapBnd":
 		var err error
-		s.CapBnd, err = strconv.ParseUint(vString, 16, 64)
+		s.CapBnd, err = strconv.ParseUint(string(v), 16, 64)
 		if err != nil {
 			return err
 		}
 	case "CapAmb":
 		var err error
-		s.CapAmb, err = strconv.ParseUint(vString, 16, 64)
+		s.CapAmb, err = strconv.ParseUint(string(v), 16, 64)
 		if err != nil {
 			return err
 		}
@@ -267,12 +274,11 @@ func calcCpusAllowedList(cpuString string) []uint64 {
 	return g
 }
 
-func calcNSPidsList(nspidsString string) ([]uint64, error) {
-	s := strings.Split(nspidsString, "\t")
+func calcNSPidsList(v []byte) ([]uint64, error) {
 	var nspids []uint64
 
-	for _, nspid := range s {
-		nspid, err := strconv.ParseUint(nspid, 10, 64)
+	for id := range bytes.SplitSeq(v, []byte("\t")) {
+		nspid, err := strconv.ParseUint(string(id), 10, 64)
 		if err != nil {
 			return nil, err
 		}

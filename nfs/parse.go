@@ -191,6 +191,9 @@ func parseClientV4Stats(v []uint64) (ClientV4Stats, error) {
 		v = newValues
 	}
 
+	// Counters are indexed by the NFSPROC4_CLNT_* enum in include/linux/nfs4.h
+	// (LAYOUTGET precedes GETDEVICEINFO), not by the listing order of
+	// nfs4_procedures[] in fs/nfs/nfs4xdr.c, which uses designated initializers.
 	return ClientV4Stats{
 		Null:               v[1],
 		Read:               v[2],
@@ -236,8 +239,8 @@ func parseClientV4Stats(v []uint64) (ClientV4Stats, error) {
 		Sequence:           v[42],
 		GetLeaseTime:       v[43],
 		ReclaimComplete:    v[44],
-		GetDeviceInfo:      v[45],
-		LayoutGet:          v[46],
+		LayoutGet:          v[45],
+		GetDeviceInfo:      v[46],
 		LayoutCommit:       v[47],
 		LayoutReturn:       v[48],
 		SecinfoNoName:      v[49],

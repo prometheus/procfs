@@ -143,6 +143,41 @@ func TestCpusAllowedList(t *testing.T) {
 	}
 }
 
+func TestCalcCpusAllowedList(t *testing.T) {
+	for _, test := range []struct {
+		input string
+		want  []uint64
+	}{
+		{"7", []uint64{7}},
+		{"2-4,7,10-11", []uint64{2, 3, 4, 7, 10, 11}},
+		{"0,4,8,12", []uint64{0, 4, 8, 12}},
+		// Preserve the existing behavior for non-kernel input.
+		{"5-6, 3-5, 3", []uint64{3, 3, 4, 5, 5, 6}},
+		{"4-4", []uint64{4}},
+		{"4-2", nil},
+		{"1-3-5", []uint64{1, 2, 3}},
+		{"", []uint64{0}},
+	} {
+		if diff := cmp.Diff(test.want, calcCpusAllowedList(test.input)); diff != "" {
+			t.Errorf("calcCpusAllowedList(%q) mismatch (-want +got):\n%s", test.input, diff)
+		}
+	}
+}
+
+func BenchmarkCalcCpusAllowedList(b *testing.B) {
+	for _, input := range []string{
+		"7", "0-7", "0-63", "0-159", "0-255", "0-511", "0-1023",
+		"0-31,64-95", "0,4,8,12,16,20,24,28",
+	} {
+		b.Run(input, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				calcCpusAllowedList(input)
+			}
+		})
+	}
+}
+
 func TestNsPids(t *testing.T) {
 	p, err := getProcFixtures(t).Proc(26235)
 	if err != nil {

@@ -157,9 +157,25 @@ func TestCalcCpusAllowedList(t *testing.T) {
 		{"4-2", nil},
 		{"1-3-5", []uint64{1, 2, 3}},
 		{"", []uint64{0}},
+		// Both an exact MaxUint64 and an overflowing end would wrap the loop.
+		{"1,2-18446744073709551615,3", []uint64{1, 3}},
+		{"1,2-18446744073709551616,3", []uint64{1, 3}},
 	} {
 		if diff := cmp.Diff(test.want, calcCpusAllowedList(test.input)); diff != "" {
 			t.Errorf("calcCpusAllowedList(%q) mismatch (-want +got):\n%s", test.input, diff)
+		}
+	}
+}
+
+func TestCalcCpusAllowedListLargeRange(t *testing.T) {
+	// A range larger than the allocation hint must still be expanded in full.
+	cpus := calcCpusAllowedList("0-8192")
+	if len(cpus) != 8193 {
+		t.Fatalf("got %d CPUs, want 8193", len(cpus))
+	}
+	for i, cpu := range cpus {
+		if cpu != uint64(i) {
+			t.Fatalf("CPU at index %d: got %d, want %d", i, cpu, i)
 		}
 	}
 }

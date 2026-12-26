@@ -186,7 +186,11 @@ func (fs FS) GetRBDMatch(rbdNumber, poolImage string) (*RBD, error) {
 		return nil, errors.New("iscsi: GetRBDMatch: Cannot find any rbd block")
 	}
 
-	for systemRbdNumber, systemRbdPath := range systemRbds {
+	for _, systemRbdPath := range systemRbds {
+		if filepath.Base(systemRbdPath) != rbdNumber {
+			continue
+		}
+
 		var systemPool, systemImage string
 		systemPoolPath := filepath.Join(systemRbdPath, "pool")
 		if _, err := os.Stat(systemPoolPath); os.IsNotExist(err) {
@@ -208,8 +212,7 @@ func (fs FS) GetRBDMatch(rbdNumber, poolImage string) (*RBD, error) {
 		}
 		systemImage = strings.TrimSpace(string(bSystemImage))
 
-		if strconv.FormatInt(int64(systemRbdNumber), 10) == rbdNumber &&
-			matchPoolImage(systemPool, systemImage, poolImage) {
+		if matchPoolImage(systemPool, systemImage, poolImage) {
 			rbd.Pool = systemPool
 			rbd.Image = systemImage
 			return &rbd, nil

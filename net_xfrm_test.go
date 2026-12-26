@@ -56,6 +56,10 @@ func TestXfrmStats(t *testing.T) {
 		{name: "XfrmFwdHdrError", want: 6654, got: xfrmStats.XfrmFwdHdrError},
 		{name: "XfrmOutStateInvaliad", want: 28765, got: xfrmStats.XfrmOutStateInvalid},
 		{name: "XfrmAcquireError", want: 24532, got: xfrmStats.XfrmAcquireError},
+		{name: "XfrmOutStateDirError", want: 11, got: xfrmStats.XfrmOutStateDirError},
+		{name: "XfrmInStateDirError", want: 12, got: xfrmStats.XfrmInStateDirError},
+		{name: "XfrmInIptfsError", want: 13, got: xfrmStats.XfrmInIptfsError},
+		{name: "XfrmOutNoQueueSpace", want: 14, got: xfrmStats.XfrmOutNoQueueSpace},
 		{name: "XfrmInStateInvalid", want: 55555, got: xfrmStats.XfrmInStateInvalid},
 		{name: "XfrmOutError", want: 1000000, got: xfrmStats.XfrmOutError},
 	} {

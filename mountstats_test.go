@@ -462,19 +462,19 @@ func TestMountStats(t *testing.T) {
 							WriteChunkCount:          1226637531,
 							ReplyChunkCount:          2673889,
 							TotalRdmaRequest:         135120843409861,
-							PullupCopyCount:          135119397156505,
-							HardwayRegisterCount:     266368832,
-							FailedMarshalCount:       75716996,
+							TotalRdmaReply:           135119397156505,
+							PullupCopyCount:          266368832,
+							FixupCopyCount:           75716996,
+							HardwayRegisterCount:     0,
+							FailedMarshalCount:       7853,
 							BadReplyCount:            0,
-							MrsRecovered:             7853,
+							NomsgCallCount:           0,
+							MrsRecovered:             0,
 							MrsOrphaned:              0,
-							MrsAllocated:             0,
+							MrsAllocated:             119328,
+							LocalInvNeeded:           1336431717,
 							EmptySendctxQ:            0,
-							TotalRdmaReply:           0,
-							FixupCopyCount:           119328,
-							ReplyWaitsForSend:        1336431717,
-							LocalInvNeeded:           0,
-							NomsgCallCount:           96,
+							ReplyWaitsForSend:        96,
 							BcallCount:               0,
 						},
 					},
@@ -655,5 +655,52 @@ func TestMountStatsExtendedRDMAStats(t *testing.T) {
 	_, err := parseMountStats(r)
 	if err != nil {
 		t.Errorf("failed to parse mount stats with extended RDMA statistics: %v", err)
+	}
+}
+
+func TestParseNFSTransportStatsRDMAFieldOrder(t *testing.T) {
+	// Each value is unique so that a field read from the wrong column is
+	// obvious. The column order follows xprt_rdma_print_stats() in
+	// net/sunrpc/xprtrdma/transport.c (Linux >= 4.19).
+	line := "rdma 0 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27"
+
+	got, err := parseNFSTransportStats(strings.Fields(line), statVersion11)
+	if err != nil {
+		t.Fatalf("failed to parse RDMA transport stats: %v", err)
+	}
+
+	want := &NFSTransportStats{
+		Protocol:                 "rdma",
+		Port:                     0,
+		Bind:                     2,
+		Connect:                  3,
+		ConnectIdleTime:          4,
+		IdleTimeSeconds:          5,
+		Sends:                    6,
+		Receives:                 7,
+		BadTransactionIDs:        8,
+		CumulativeActiveRequests: 9,
+		CumulativeBacklog:        10,
+		ReadChunkCount:           11,
+		WriteChunkCount:          12,
+		ReplyChunkCount:          13,
+		TotalRdmaRequest:         14,
+		TotalRdmaReply:           15,
+		PullupCopyCount:          16,
+		FixupCopyCount:           17,
+		HardwayRegisterCount:     18,
+		FailedMarshalCount:       19,
+		BadReplyCount:            20,
+		NomsgCallCount:           21,
+		MrsRecovered:             22,
+		MrsOrphaned:              23,
+		MrsAllocated:             24,
+		LocalInvNeeded:           25,
+		EmptySendctxQ:            26,
+		ReplyWaitsForSend:        27,
+	}
+
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Fatalf("unexpected RDMA transport stats (-want +got):\n%s", diff)
 	}
 }

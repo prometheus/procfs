@@ -16,6 +16,7 @@ package procfs
 import (
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -107,7 +108,7 @@ IpExt: 12`
 	}
 }
 
-// TestParseProcNetstatAllFields makes sure every field modelled in TcpExt and
+// TestParseProcNetstatAllFields makes sure every field modeled in TcpExt and
 // IpExt is filled by the parser. A field added to a struct without a matching
 // case in parseProcNetstat would otherwise silently stay nil.
 func TestParseProcNetstatAllFields(t *testing.T) {
@@ -117,7 +118,7 @@ func TestParseProcNetstatAllFields(t *testing.T) {
 		names, values := []string{typ.Name() + ":"}, []string{typ.Name() + ":"}
 		for i := 0; i < typ.NumField(); i++ {
 			names = append(names, typ.Field(i).Name)
-			values = append(values, fmt.Sprint(i+1))
+			values = append(values, strconv.Itoa(i+1))
 		}
 		fmt.Fprintf(&payload, "%s\n%s\n", strings.Join(names, " "), strings.Join(values, " "))
 	}
@@ -131,7 +132,7 @@ func TestParseProcNetstatAllFields(t *testing.T) {
 		v := reflect.ValueOf(s)
 		for i := 0; i < v.NumField(); i++ {
 			name := v.Type().Name() + ":" + v.Type().Field(i).Name
-			f, ok := v.Field(i).Interface().(*float64)
+			f, ok := reflect.TypeAssert[*float64](v.Field(i))
 			switch {
 			case !ok:
 				t.Errorf("%s: unexpected field type %s", name, v.Field(i).Type())

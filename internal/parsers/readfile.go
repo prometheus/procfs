@@ -18,7 +18,7 @@ import (
 	"os"
 )
 
-// ReadFileNoStat uses io.ReadAll to read contents of entire file.
+// ReadFileNoStat uses io.ReadAll to read the contents of an entire file.
 // This is similar to os.ReadFile but without the call to os.Stat, because
 // many files in /proc and /sys report incorrect file sizes (either 0 or 4096).
 // Reads a max file size of 1024kB.  For files larger than this, a scanner
@@ -34,4 +34,18 @@ func ReadFileNoStat(filename string) ([]byte, error) {
 
 	reader := io.LimitReader(f, maxBufferSize)
 	return io.ReadAll(reader)
+}
+
+// ReadAllNoStat uses io.ReadAll to read the contents of an entire file.
+// This is similar to os.ReadFile but without the call to os.Stat, because
+// many files in /proc and /sys report incorrect file sizes (either 0 or 4096).
+// Unlike ReadFileNoStat() it does not use a limited buffer size.
+func ReadAllNoStat(filename string) ([]byte, error) {
+	f, err := os.Open(filename)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+
+	return io.ReadAll(f)
 }

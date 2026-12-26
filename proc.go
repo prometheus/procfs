@@ -17,7 +17,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -142,13 +141,7 @@ func (p Proc) CmdLine() ([]string, error) {
 
 // Wchan returns the wchan (wait channel) of a process.
 func (p Proc) Wchan() (string, error) {
-	f, err := os.Open(p.path("wchan"))
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-
-	data, err := io.ReadAll(f)
+	data, err := parsers.ReadAllNoStat(p.path("wchan"))
 	if err != nil {
 		return "", err
 	}

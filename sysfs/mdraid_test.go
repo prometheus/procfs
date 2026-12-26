@@ -78,6 +78,21 @@ func TestMdraidStats(t *testing.T) {
 			SyncAction: "idle",
 		},
 		{
+			// Kernels before 5.9 do not provide md/uuid.
+			Device:          "md2",
+			Level:           "raid1",
+			ArrayState:      "active",
+			MetadataVersion: "1.2",
+			Disks:           uint64ptr(2),
+			Components: []MdraidComponent{
+				{Device: "sdb", State: "in_sync"},
+				{Device: "sdc", State: "faulty"},
+			},
+			UUID:          "",
+			DegradedDisks: 1,
+			SyncAction:    "idle",
+		},
+		{
 			Device:          "md4",
 			Level:           "raid4",
 			ArrayState:      "clean",

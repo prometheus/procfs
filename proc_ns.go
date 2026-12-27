@@ -29,6 +29,21 @@ type Namespace struct {
 // Namespaces contains all of the namespaces that the process is contained in.
 type Namespaces map[string]Namespace
 
+// Namespace reads /proc/<pid>/ns/<name> to get the namespace of which the
+// process is a member. The name must be a single entry in the ns directory.
+func (p Proc) Namespace(name string) (Namespace, error) {
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\\`) {
+		return Namespace{}, fmt.Errorf("invalid namespace name %q", name)
+	}
+
+	target, err := os.Readlink(p.path("ns", name))
+	if err != nil {
+		return Namespace{}, err
+	}
+
+	return parseNamespace(target)
+}
+
 // Namespaces reads from /proc/<pid>/ns/* to get the namespaces of which the
 // process is a member.
 func (p Proc) Namespaces() (Namespaces, error) {
@@ -50,19 +65,27 @@ func (p Proc) Namespaces() (Namespaces, error) {
 			return nil, err
 		}
 
-		fields := strings.SplitN(target, ":", 2)
-		if len(fields) != 2 {
-			return nil, fmt.Errorf("%w: namespace type and inode from %q", ErrFileParse, target)
-		}
-
-		typ := fields[0]
-		inode, err := strconv.ParseUint(strings.Trim(fields[1], "[]"), 10, 32)
+		parsed, err := parseNamespace(target)
 		if err != nil {
-			return nil, fmt.Errorf("%w: inode from %q: %w", ErrFileParse, fields[1], err)
+			return nil, err
 		}
 
-		ns[name] = Namespace{typ, uint32(inode)}
+		ns[name] = parsed
 	}
 
 	return ns, nil
+}
+
+func parseNamespace(target string) (Namespace, error) {
+	fields := strings.SplitN(target, ":", 2)
+	if len(fields) != 2 {
+		return Namespace{}, fmt.Errorf("%w: namespace type and inode from %q", ErrFileParse, target)
+	}
+
+	inode, err := strconv.ParseUint(strings.Trim(fields[1], "[]"), 10, 32)
+	if err != nil {
+		return Namespace{}, fmt.Errorf("%w: inode from %q: %w", ErrFileParse, fields[1], err)
+	}
+
+	return Namespace{fields[0], uint32(inode)}, nil
 }

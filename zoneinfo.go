@@ -142,7 +142,7 @@ func parseZoneinfo(zoneinfoData []byte) ([]Zoneinfo, error) {
 				zoneinfoElement.NrSlabReclaimable = vp.PInt64()
 			case "nr_slab_unreclaimable":
 				zoneinfoElement.NrSlabUnreclaimable = vp.PInt64()
-			case "nr_mlock_stack":
+			case "nr_mlock", "nr_mlock_stack":
 				zoneinfoElement.NrMlockStack = vp.PInt64()
 			case "nr_kernel_stack":
 				zoneinfoElement.NrKernelStack = vp.PInt64()

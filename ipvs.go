@@ -54,7 +54,7 @@ type IPVSBackendStatus struct {
 	RemotePort uint16
 	// The local firewall mark
 	LocalMark string
-	// The transport protocol (TCP, UDP).
+	// The transport protocol (TCP, UDP, SCTP).
 	Proto string
 	// The current number of active connections for this virtual/real address pair.
 	ActiveConn uint64
@@ -155,7 +155,7 @@ func parseIPVSBackendStatus(file io.Reader) ([]IPVSBackendStatus, error) {
 		switch {
 		case fields[0] == "IP" || fields[0] == "Prot" || fields[1] == "RemoteAddress:Port":
 			continue
-		case fields[0] == "TCP" || fields[0] == "UDP":
+		case fields[0] == "TCP" || fields[0] == "UDP" || fields[0] == "SCTP":
 			if len(fields) < 2 {
 				continue
 			}

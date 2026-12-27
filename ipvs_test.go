@@ -261,3 +261,110 @@ func TestParseIPVSBackendStatusShortLine(t *testing.T) {
 		t.Errorf("expected ErrFileParse, got %v", err)
 	}
 }
+
+func TestParseIPVSBackendStatusSCTP(t *testing.T) {
+	in := "IP Virtual Server version 1.2.1 (size=4096)\n" +
+		"Prot LocalAddress:Port Scheduler Flags\n" +
+		"  -> RemoteAddress:Port Forward Weight ActiveConn InActConn\n" +
+		"SCTP  C0A80015:0B59 rr  \n" +
+		"  -> C0A85215:0B59      Masq    1      2          1         \n" +
+		"TCP  C0A80016:0CEA wlc  \n" +
+		"  -> C0A85216:0CEA      Route   1      3          0         \n" +
+		"SCTP  C0A80017:0F1C wlc  persistent 180000 FFFFFFFF\n" +
+		"  -> C0A85217:0F1C      Masq    10     4          2         \n" +
+		"FWM  10001000 wlc \n" +
+		"  -> C0A8321A:0CEA      Route   0      0          1         \n" +
+		"SCTP  [2001:0db8:0000:0000:0000:0000:0000:0001]:0B59 sh persistent 180000 00000080\n" +
+		"  -> [2001:0db8:0000:0000:0000:0000:0000:0002]:0B59      Route   5      6          3         \n"
+
+	want := []IPVSBackendStatus{
+		{
+			LocalAddress:  net.ParseIP("192.168.0.21"),
+			LocalPort:     2905,
+			RemoteAddress: net.ParseIP("192.168.82.21"),
+			RemotePort:    2905,
+			Proto:         "SCTP",
+			Weight:        1,
+			ActiveConn:    2,
+			InactConn:     1,
+		},
+		{
+			LocalAddress:  net.ParseIP("192.168.0.22"),
+			LocalPort:     3306,
+			RemoteAddress: net.ParseIP("192.168.82.22"),
+			RemotePort:    3306,
+			Proto:         "TCP",
+			Weight:        1,
+			ActiveConn:    3,
+			InactConn:     0,
+		},
+		{
+			LocalAddress:  net.ParseIP("192.168.0.23"),
+			LocalPort:     3868,
+			RemoteAddress: net.ParseIP("192.168.82.23"),
+			RemotePort:    3868,
+			Proto:         "SCTP",
+			Weight:        10,
+			ActiveConn:    4,
+			InactConn:     2,
+		},
+		{
+			LocalMark:     "10001000",
+			RemoteAddress: net.ParseIP("192.168.50.26"),
+			RemotePort:    3306,
+			Proto:         "FWM",
+			Weight:        0,
+			ActiveConn:    0,
+			InactConn:     1,
+		},
+		{
+			LocalAddress:  net.ParseIP("2001:db8::1"),
+			LocalPort:     2905,
+			RemoteAddress: net.ParseIP("2001:db8::2"),
+			RemotePort:    2905,
+			Proto:         "SCTP",
+			Weight:        5,
+			ActiveConn:    6,
+			InactConn:     3,
+		},
+	}
+
+	backendStats, err := parseIPVSBackendStatus(strings.NewReader(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(want) != len(backendStats) {
+		t.Fatalf("want %d backend statuses, have %d", len(want), len(backendStats))
+	}
+
+	for idx, expect := range want {
+		got := backendStats[idx]
+		if !got.LocalAddress.Equal(expect.LocalAddress) {
+			t.Errorf("[%d] want LocalAddress %s, have %s", idx, expect.LocalAddress, got.LocalAddress)
+		}
+		if got.LocalPort != expect.LocalPort {
+			t.Errorf("[%d] want LocalPort %d, have %d", idx, expect.LocalPort, got.LocalPort)
+		}
+		if got.LocalMark != expect.LocalMark {
+			t.Errorf("[%d] want LocalMark %q, have %q", idx, expect.LocalMark, got.LocalMark)
+		}
+		if !got.RemoteAddress.Equal(expect.RemoteAddress) {
+			t.Errorf("[%d] want RemoteAddress %s, have %s", idx, expect.RemoteAddress, got.RemoteAddress)
+		}
+		if got.RemotePort != expect.RemotePort {
+			t.Errorf("[%d] want RemotePort %d, have %d", idx, expect.RemotePort, got.RemotePort)
+		}
+		if got.Proto != expect.Proto {
+			t.Errorf("[%d] want Proto %q, have %q", idx, expect.Proto, got.Proto)
+		}
+		if got.Weight != expect.Weight {
+			t.Errorf("[%d] want Weight %d, have %d", idx, expect.Weight, got.Weight)
+		}
+		if got.ActiveConn != expect.ActiveConn {
+			t.Errorf("[%d] want ActiveConn %d, have %d", idx, expect.ActiveConn, got.ActiveConn)
+		}
+		if got.InactConn != expect.InactConn {
+			t.Errorf("[%d] want InactConn %d, have %d", idx, expect.InactConn, got.InactConn)
+		}
+	}
+}

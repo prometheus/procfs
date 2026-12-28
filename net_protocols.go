@@ -42,32 +42,35 @@ type NetProtocolStatLine struct {
 }
 
 // NetProtocolCapabilities contains a list of capabilities for each protocol.
+// Each field is named after a column of /proc/net/protocols, shown in its
+// comment.
 type NetProtocolCapabilities struct {
-	Close               bool // 8
-	Connect             bool // 9
-	Disconnect          bool // 10
-	Accept              bool // 11
-	IoCtl               bool // 12
-	Init                bool // 13
-	Destroy             bool // 14
-	Shutdown            bool // 15
-	SetSockOpt          bool // 16
-	GetSockOpt          bool // 17
-	SendMsg             bool // 18
-	RecvMsg             bool // 19
-	SendPage            bool // 20
-	Bind                bool // 21
-	BacklogRcv          bool // 22
-	Hash                bool // 23
-	UnHash              bool // 24
-	GetPort             bool // 25
-	EnterMemoryPressure bool // 26
+	Close               bool // cl
+	Connect             bool // co
+	Disconnect          bool // di
+	Accept              bool // ac
+	IoCtl               bool // io
+	Init                bool // in
+	Destroy             bool // de
+	Shutdown            bool // sh
+	SetSockOpt          bool // ss
+	GetSockOpt          bool // gs
+	SendMsg             bool // se
+	RecvMsg             bool // re
+	SendPage            bool // sp, removed in Linux 6.5 and always false on later kernels
+	Bind                bool // bi
+	BacklogRcv          bool // br
+	Hash                bool // ha
+	UnHash              bool // uh
+	GetPort             bool // gp
+	EnterMemoryPressure bool // em
 }
 
 // NetProtocols reads stats from /proc/net/protocols and returns a map of
 // PortocolStatLine entries. As of this writing no official Linux Documentation
-// exists, however the source is fairly self-explanatory and the format seems
-// stable since its introduction in 2.6.12-rc2
+// exists, however the source is fairly self-explanatory. The capability
+// columns are matched by the names in the header line, since they have
+// changed: Linux 6.5 removed the sendpage ("sp") column.
 // Linux 2.6.12-rc2 - https://elixir.bootlin.com/linux/v2.6.12-rc2/source/net/core/sock.c#L1452
 // Linux 5.10 - https://elixir.bootlin.com/linux/v5.10.4/source/net/core/sock.c#L3586
 func (fs FS) NetProtocols() (NetProtocolStats, error) {
@@ -81,27 +84,39 @@ func (fs FS) NetProtocols() (NetProtocolStats, error) {
 func parseNetProtocols(s *bufio.Scanner) (NetProtocolStats, error) {
 	nps := NetProtocolStats{}
 
-	// Skip the header line
-	s.Scan()
+	if !s.Scan() {
+		return nps, s.Err()
+	}
+	header := strings.Fields(s.Text())
+	if len(header) < netProtocolFixedColumns {
+		return NetProtocolStats{}, fmt.Errorf("%w: Malformed header %q", ErrFileParse, s.Text())
+	}
+	columns := header[netProtocolFixedColumns:]
 
 	for s.Scan() {
-		line, err := nps.parseLine(s.Text())
+		line, err := nps.parseLine(s.Text(), columns)
 		if err != nil {
 			return NetProtocolStats{}, err
 		}
 
 		nps[line.Name] = *line
 	}
-	return nps, nil
+	return nps, s.Err()
 }
 
-func (ps NetProtocolStats) parseLine(rawLine string) (*NetProtocolStatLine, error) {
+// netProtocolFixedColumns is the number of columns before the capabilities.
+const netProtocolFixedColumns = 8
+
+func (ps NetProtocolStats) parseLine(rawLine string, columns []string) (*NetProtocolStatLine, error) {
 	line := &NetProtocolStatLine{Capabilities: NetProtocolCapabilities{}}
 	var err error
 	const enabled = "yes"
 	const disabled = "no"
 
 	fields := strings.Fields(rawLine)
+	if len(fields) != netProtocolFixedColumns+len(columns) {
+		return nil, fmt.Errorf("%w: Malformed line %q", ErrFileParse, rawLine)
+	}
 	line.Name = fields[0]
 	line.Size, err = strconv.ParseUint(fields[1], 10, 64)
 	if err != nil {
@@ -137,7 +152,7 @@ func (ps NetProtocolStats) parseLine(rawLine string) (*NetProtocolStatLine, erro
 	}
 	line.ModuleName = fields[7]
 
-	err = line.Capabilities.parseCapabilities(fields[8:])
+	err = line.Capabilities.parseCapabilities(columns, fields[netProtocolFixedColumns:])
 	if err != nil {
 		return nil, err
 	}
@@ -145,39 +160,67 @@ func (ps NetProtocolStats) parseLine(rawLine string) (*NetProtocolStatLine, erro
 	return line, nil
 }
 
-func (pc *NetProtocolCapabilities) parseCapabilities(capabilities []string) error {
-	// The capabilities are all bools so we can loop over to map them
-	capabilityFields := [...]*bool{
-		&pc.Close,
-		&pc.Connect,
-		&pc.Disconnect,
-		&pc.Accept,
-		&pc.IoCtl,
-		&pc.Init,
-		&pc.Destroy,
-		&pc.Shutdown,
-		&pc.SetSockOpt,
-		&pc.GetSockOpt,
-		&pc.SendMsg,
-		&pc.RecvMsg,
-		&pc.SendPage,
-		&pc.Bind,
-		&pc.BacklogRcv,
-		&pc.Hash,
-		&pc.UnHash,
-		&pc.GetPort,
-		&pc.EnterMemoryPressure,
-	}
-
-	for i := range capabilities {
+func (pc *NetProtocolCapabilities) parseCapabilities(columns, capabilities []string) error {
+	for i, column := range columns {
+		var value bool
 		switch capabilities[i] {
 		case "y":
-			*capabilityFields[i] = true
+			value = true
 		case "n":
-			*capabilityFields[i] = false
+			value = false
 		default:
 			return fmt.Errorf("%w: capability block for protocol: position %d", ErrFileParse, i)
 		}
+		// A column added by a newer kernel has no field and is skipped.
+		if field := pc.field(column); field != nil {
+			*field = value
+		}
+	}
+	return nil
+}
+
+// field returns the field for the given /proc/net/protocols column name, or
+// nil if there is none.
+func (pc *NetProtocolCapabilities) field(column string) *bool {
+	switch column {
+	case "cl":
+		return &pc.Close
+	case "co":
+		return &pc.Connect
+	case "di":
+		return &pc.Disconnect
+	case "ac":
+		return &pc.Accept
+	case "io":
+		return &pc.IoCtl
+	case "in":
+		return &pc.Init
+	case "de":
+		return &pc.Destroy
+	case "sh":
+		return &pc.Shutdown
+	case "ss":
+		return &pc.SetSockOpt
+	case "gs":
+		return &pc.GetSockOpt
+	case "se":
+		return &pc.SendMsg
+	case "re":
+		return &pc.RecvMsg
+	case "sp":
+		return &pc.SendPage
+	case "bi":
+		return &pc.Bind
+	case "br":
+		return &pc.BacklogRcv
+	case "ha":
+		return &pc.Hash
+	case "uh":
+		return &pc.UnHash
+	case "gp":
+		return &pc.GetPort
+	case "em":
+		return &pc.EnterMemoryPressure
 	}
 	return nil
 }

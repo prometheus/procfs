@@ -13,14 +13,19 @@
 package procfs
 
 import (
+	"bufio"
+	"errors"
 	"strings"
 	"testing"
 )
 
+// legacyColumns are the capability columns before Linux 6.5 removed "sp".
+var legacyColumns = strings.Fields("cl co di ac io in de sh ss gs se re sp bi br ha uh gp em")
+
 func TestParseCapabilities(t *testing.T) {
 	rawStr := "y  y  y  y  y  y  y  y  y  y  y  y  y  n  y  y  y  y  y\n"
 	have := NetProtocolCapabilities{}
-	err := have.parseCapabilities(strings.Fields(rawStr))
+	err := have.parseCapabilities(legacyColumns, strings.Fields(rawStr))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +39,7 @@ func TestParseCapabilities(t *testing.T) {
 func TestProtocolsParseLine(t *testing.T) {
 	rawStr := "TCP       1984  93064  1225378   no     320   yes  kernel      y  y  y  y  y  y  y  y  y  y  y  y  y  n  y  y  y  y  y\n"
 	protocols := NetProtocolStats{}
-	have, err := protocols.parseLine(rawStr)
+	have, err := protocols.parseLine(rawStr, legacyColumns)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,6 +83,61 @@ func TestProtocolsParseProtocols(t *testing.T) {
 	for _, line := range protocolStats {
 		if want, have := lines[line.Name], line; want != have {
 			t.Errorf("%s: want %v, have %v", line.Name, want, have)
+		}
+	}
+}
+
+func TestProtocolsParseProtocolsWithoutSendPage(t *testing.T) {
+	// Linux 6.5 removed the sendpage ("sp") column, so the columns after
+	// "re" move one place to the left.
+	const data = `protocol  size sockets  memory press maxhdr  slab module     cl co di ac io in de sh ss gs se re bi br ha uh gp em
+TCP       2368      0     194   no     320   yes  kernel      y  y  y  y  y  y  y  y  y  y  y  y  n  y  y  y  y  y
+UNIX-STREAM 1024      0      -1   NI       0   yes  kernel      y  n  n  n  n  n  n  n  n  n  n  n  n  n  n  y  n  n
+`
+	have, err := parseNetProtocols(bufio.NewScanner(strings.NewReader(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := map[string]NetProtocolCapabilities{
+		"TCP": {
+			Close: true, Connect: true, Disconnect: true, Accept: true, IoCtl: true, Init: true, Destroy: true,
+			Shutdown: true, SetSockOpt: true, GetSockOpt: true, SendMsg: true, RecvMsg: true,
+			Bind: false, BacklogRcv: true, Hash: true, UnHash: true, GetPort: true, EnterMemoryPressure: true,
+		},
+		"UNIX-STREAM": {Close: true, UnHash: true},
+	}
+	for name, capabilities := range want {
+		if have := have[name].Capabilities; capabilities != have {
+			t.Errorf("%s: want %+v\nhave %+v", name, capabilities, have)
+		}
+	}
+}
+
+func TestProtocolsParseProtocolsUnknownColumn(t *testing.T) {
+	// A column that a newer kernel adds is skipped instead of shifting the
+	// columns after it.
+	const data = `protocol  size sockets  memory press maxhdr  slab module     cl co di ac io in de sh ss gs se re xx bi br ha uh gp em
+TCP       2368      0     194   no     320   yes  kernel      y  y  y  y  y  y  y  y  y  y  y  y  y  n  y  y  y  y  y
+`
+	have, err := parseNetProtocols(bufio.NewScanner(strings.NewReader(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := have["TCP"].Capabilities; c.Bind || !c.EnterMemoryPressure || c.SendPage {
+		t.Errorf("want Bind false, EnterMemoryPressure true and SendPage false, have %+v", c)
+	}
+}
+
+func TestProtocolsParseLineMalformed(t *testing.T) {
+	for _, rawLine := range []string{
+		"",
+		"TCP 1984",
+		"TCP       1984  93064  1225378   no     320   yes  kernel      y  y",
+	} {
+		_, err := NetProtocolStats{}.parseLine(rawLine, legacyColumns)
+		if !errors.Is(err, ErrFileParse) {
+			t.Errorf("%q: want ErrFileParse, have %v", rawLine, err)
 		}
 	}
 }

@@ -30,6 +30,7 @@ import (
 // * Linux 2.6.39 https://elixir.bootlin.com/linux/v2.6.39/source/net/core/dev.c#L4086
 // * Linux 4.18 https://elixir.bootlin.com/linux/v4.18/source/net/core/net-procfs.c#L162
 // * Linux 5.14 https://elixir.bootlin.com/linux/v5.14/source/net/core/net-procfs.c#L169
+// * Linux 6.4 https://elixir.bootlin.com/linux/v6.4/source/net/core/net-procfs.c#L177
 
 // SoftnetStat contains a single row of data from /proc/net/softnet_stat.
 type SoftnetStat struct {
@@ -49,6 +50,10 @@ type SoftnetStat struct {
 	SoftnetBacklogLen uint32
 	// CPU id owning this softnet_data.
 	Index uint32
+	// Length of the input_pkt_queue backlog (Linux 6.4+).
+	InputQueueLen uint32
+	// Length of the process_queue backlog (Linux 6.4+).
+	ProcessQueueLen uint32
 	// softnet_data's Width.
 	Width int
 }
@@ -132,9 +137,24 @@ func parseSoftnet(r io.Reader) ([]SoftnetStat, error) {
 			// For older kernels, create the Index based on the scan line number.
 			softnetStat.Index = uint32(cpuIndex)
 		}
+
+		// Linux 6.4 https://elixir.bootlin.com/linux/v6.4/source/net/core/net-procfs.c#L177
+		if width >= 15 {
+			us, err := parseHexUint32s(columns[13:15])
+			if err != nil {
+				return nil, err
+			}
+
+			softnetStat.InputQueueLen = us[0]
+			softnetStat.ProcessQueueLen = us[1]
+		}
 		softnetStat.Width = width
 		stats = append(stats, softnetStat)
 		cpuIndex++
+	}
+
+	if err := s.Err(); err != nil {
+		return nil, err
 	}
 
 	return stats, nil

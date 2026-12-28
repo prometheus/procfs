@@ -75,6 +75,18 @@ func TestNetSoftnet(t *testing.T) {
 			Index:        0x00000004,
 			Width:        10,
 		},
+		{
+			Processed:         0x0001b2c4,
+			Dropped:           0x00000002,
+			TimeSqueezed:      0x00000005,
+			ReceivedRps:       0x00000007,
+			FlowLimitCount:    0x00000001,
+			SoftnetBacklogLen: 0x0000000c,
+			Index:             0x00000005,
+			InputQueueLen:     0x00000009,
+			ProcessQueueLen:   0x00000003,
+			Width:             15,
+		},
 	}
 
 	got, err := fs.NetSoftnetStat()

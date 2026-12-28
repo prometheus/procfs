@@ -15,6 +15,7 @@ package procfs
 
 import (
 	"bytes"
+	"math"
 	"math/bits"
 	"slices"
 	"strconv"
@@ -244,27 +245,33 @@ func (s ProcStatus) TotalCtxtSwitches() uint64 {
 }
 
 func calcCpusAllowedList(cpuString string) []uint64 {
-	s := strings.Split(cpuString, ",")
+	var cpus []uint64
+	for part := range strings.SplitSeq(cpuString, ",") {
+		first, rest, isRange := strings.Cut(strings.TrimSpace(part), "-")
+		start, _ := strconv.ParseUint(first, 10, 64)
+		if !isRange {
+			cpus = append(cpus, start)
+			continue
+		}
 
-	var g []uint64
+		// Preserve the old parser's handling of extra hyphens.
+		last, _, _ := strings.Cut(rest, "-")
+		end, _ := strconv.ParseUint(last, 10, 64)
+		// Avoid unsigned underflow in the length and wraparound in the loop.
+		if end < start || end == math.MaxUint64 {
+			continue
+		}
 
-	for _, cpu := range s {
-		// parse cpu ranges, example: 1-3=[1,2,3]
-		if l := strings.Split(strings.TrimSpace(cpu), "-"); len(l) > 1 {
-			startCPU, _ := strconv.ParseUint(l[0], 10, 64)
-			endCPU, _ := strconv.ParseUint(l[1], 10, 64)
-
-			for i := startCPU; i <= endCPU; i++ {
-				g = append(g, i)
-			}
-		} else if len(l) == 1 {
-			cpu, _ := strconv.ParseUint(l[0], 10, 64)
-			g = append(g, cpu)
+		// Bound the size hint from the file without limiting the result.
+		const maxPrealloc = 8192 // 64 KiB of uint64s.
+		cpus = slices.Grow(cpus, int(min(end-start+1, maxPrealloc)))
+		for cpu := start; cpu <= end; cpu++ {
+			cpus = append(cpus, cpu)
 		}
 	}
 
-	slices.Sort(g)
-	return g
+	slices.Sort(cpus)
+	return cpus
 }
 
 func calcNSPidsList(nspidsString string) ([]uint64, error) {

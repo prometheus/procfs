@@ -143,6 +143,57 @@ func TestCpusAllowedList(t *testing.T) {
 	}
 }
 
+func TestCalcCpusAllowedList(t *testing.T) {
+	for _, test := range []struct {
+		input string
+		want  []uint64
+	}{
+		{"7", []uint64{7}},
+		{"2-4,7,10-11", []uint64{2, 3, 4, 7, 10, 11}},
+		{"0,4,8,12", []uint64{0, 4, 8, 12}},
+		// Preserve the existing behavior for non-kernel input.
+		{"5-6, 3-5, 3", []uint64{3, 3, 4, 5, 5, 6}},
+		{"4-4", []uint64{4}},
+		{"4-2", nil},
+		{"1-3-5", []uint64{1, 2, 3}},
+		{"", []uint64{0}},
+		// Both an exact MaxUint64 and an overflowing end would wrap the loop.
+		{"1,2-18446744073709551615,3", []uint64{1, 3}},
+		{"1,2-18446744073709551616,3", []uint64{1, 3}},
+	} {
+		if diff := cmp.Diff(test.want, calcCpusAllowedList(test.input)); diff != "" {
+			t.Errorf("calcCpusAllowedList(%q) mismatch (-want +got):\n%s", test.input, diff)
+		}
+	}
+}
+
+func TestCalcCpusAllowedListLargeRange(t *testing.T) {
+	// A range larger than the allocation hint must still be expanded in full.
+	cpus := calcCpusAllowedList("0-8192")
+	if len(cpus) != 8193 {
+		t.Fatalf("got %d CPUs, want 8193", len(cpus))
+	}
+	for i, cpu := range cpus {
+		if cpu != uint64(i) {
+			t.Fatalf("CPU at index %d: got %d, want %d", i, cpu, i)
+		}
+	}
+}
+
+func BenchmarkCalcCpusAllowedList(b *testing.B) {
+	for _, input := range []string{
+		"7", "0-7", "0-63", "0-159", "0-255", "0-511", "0-1023",
+		"0-31,64-95", "0,4,8,12,16,20,24,28",
+	} {
+		b.Run(input, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				calcCpusAllowedList(input)
+			}
+		})
+	}
+}
+
 func TestNsPids(t *testing.T) {
 	p, err := getProcFixtures(t).Proc(26235)
 	if err != nil {

@@ -28,20 +28,30 @@ import (
 //
 // Note that this function will not read files larger than 128 bytes.
 func SysReadFile(file string) (string, error) {
-	f, err := os.Open(file)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-
-	// On some machines, hwmon drivers are broken and return EAGAIN.  This causes
-	// Go's os.ReadFile implementation to poll forever.
+	// Use raw system calls instead of os.Open. An *os.File costs more than
+	// the read itself for these small attribute files: sysfs files can be
+	// polled, so the Go runtime registers each one with its network poller,
+	// which adds fcntl and epoll_ctl calls on open, Fd and close.
 	//
-	// Since we either want to read data or bail immediately, do the simplest
-	// possible read using syscall directly.
+	// On some machines, hwmon drivers are broken and return EAGAIN. This causes
+	// Go's os.ReadFile implementation to poll forever. Since we either want to
+	// read data or bail immediately, read once with syscall.Read.
+	var fd int
+	var err error
+	for {
+		fd, err = syscall.Open(file, syscall.O_RDONLY|syscall.O_CLOEXEC, 0)
+		if err != syscall.EINTR {
+			break
+		}
+	}
+	if err != nil {
+		return "", &os.PathError{Op: "open", Path: file, Err: err}
+	}
+	defer syscall.Close(fd)
+
 	const sysFileBufferSize = 128
-	b := make([]byte, sysFileBufferSize)
-	n, err := syscall.Read(int(f.Fd()), b)
+	var b [sysFileBufferSize]byte
+	n, err := syscall.Read(fd, b[:])
 	if err != nil {
 		return "", err
 	}

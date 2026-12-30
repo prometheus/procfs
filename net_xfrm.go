@@ -86,6 +86,16 @@ type XfrmStat struct {
 	XfrmOutStateInvalid int
 	// State hasn’t been fully acquired before use
 	XfrmAcquireError int
+	// State direction mismatch
+	// i.e. lookup found an input state on the output path
+	XfrmOutStateDirError int
+	// State direction mismatch
+	// i.e. lookup found an output state on the input path
+	XfrmInStateDirError int
+	// IP-TFS inbound packet processing error
+	XfrmInIptfsError int
+	// IP-TFS outbound queue is full
+	XfrmOutNoQueueSpace int
 }
 
 // NewXfrmStat reads the xfrm_stat statistics.
@@ -181,6 +191,14 @@ func (fs FS) NewXfrmStat() (XfrmStat, error) {
 			x.XfrmOutStateInvalid = value
 		case "XfrmAcquireError":
 			x.XfrmAcquireError = value
+		case "XfrmOutStateDirError":
+			x.XfrmOutStateDirError = value
+		case "XfrmInStateDirError":
+			x.XfrmInStateDirError = value
+		case "XfrmInIptfsError":
+			x.XfrmInIptfsError = value
+		case "XfrmOutNoQueueSpace":
+			x.XfrmOutNoQueueSpace = value
 		}
 
 	}

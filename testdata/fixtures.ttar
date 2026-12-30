@@ -2983,7 +2983,7 @@ Inter-| sta-|   Quality        |   Discarded packets               | Missed
 Mode: 644
 # ttar - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 Path: fixtures/proc/net/xfrm_stat
-Lines: 28
+Lines: 32
 XfrmInError                     1
 XfrmInBufferError               2
 XfrmInHdrError                  4
@@ -3012,6 +3012,10 @@ XfrmOutPolError                 1454
 XfrmFwdHdrError                 6654
 XfrmOutStateInvalid             28765
 XfrmAcquireError                24532
+XfrmOutStateDirError            11
+XfrmInStateDirError             12
+XfrmInIptfsError                13
+XfrmOutNoQueueSpace             14
 Mode: 644
 # ttar - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 Directory: fixtures/proc/pressure

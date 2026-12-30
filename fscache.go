@@ -245,11 +245,15 @@ func (fs FS) Fscacheinfo() (Fscacheinfo, error) {
 func setFSCacheFields(fields []string, setFields ...*uint64) error {
 	var err error
 	if len(fields) < len(setFields) {
-		return fmt.Errorf("%w: Expected %d, but got %d: %w", ErrFileParse, len(setFields), len(fields), err)
+		return fmt.Errorf("%w: Expected %d, but got %d", ErrFileParse, len(setFields), len(fields))
 	}
 
 	for i := range setFields {
-		*setFields[i], err = strconv.ParseUint(strings.Split(fields[i], "=")[1], 0, 64)
+		_, value, ok := strings.Cut(fields[i], "=")
+		if !ok {
+			return fmt.Errorf("%w: missing '=' in field %q", ErrFileParse, fields[i])
+		}
+		*setFields[i], err = strconv.ParseUint(value, 0, 64)
 		if err != nil {
 			return err
 		}

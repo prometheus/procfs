@@ -688,23 +688,28 @@ func parseNFSTransportStats(ss []string, statVersion string) (*NFSTransportStats
 
 		// NFS xprt over rdma
 		// And stat Version 1.1
+		//
+		// The order matches the columns printed by xprt_rdma_print_stats()
+		// in net/sunrpc/xprtrdma/transport.c, which differs from the field
+		// order of struct rpcrdma_stats. BcallCount is not printed by the
+		// kernel and is always zero.
 		ReadChunkCount:       ns[13],
 		WriteChunkCount:      ns[14],
 		ReplyChunkCount:      ns[15],
 		TotalRdmaRequest:     ns[16],
-		PullupCopyCount:      ns[17],
-		HardwayRegisterCount: ns[18],
-		FailedMarshalCount:   ns[19],
-		BadReplyCount:        ns[20],
-		MrsRecovered:         ns[21],
-		MrsOrphaned:          ns[22],
-		MrsAllocated:         ns[23],
-		EmptySendctxQ:        ns[24],
-		TotalRdmaReply:       ns[25],
-		FixupCopyCount:       ns[26],
-		ReplyWaitsForSend:    ns[27],
-		LocalInvNeeded:       ns[28],
-		NomsgCallCount:       ns[29],
+		TotalRdmaReply:       ns[17],
+		PullupCopyCount:      ns[18],
+		FixupCopyCount:       ns[19],
+		HardwayRegisterCount: ns[20],
+		FailedMarshalCount:   ns[21],
+		BadReplyCount:        ns[22],
+		NomsgCallCount:       ns[23],
+		MrsRecovered:         ns[24],
+		MrsOrphaned:          ns[25],
+		MrsAllocated:         ns[26],
+		LocalInvNeeded:       ns[27],
+		EmptySendctxQ:        ns[28],
+		ReplyWaitsForSend:    ns[29],
 		BcallCount:           ns[30],
 	}, nil
 }

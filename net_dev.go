@@ -78,7 +78,7 @@ func newNetDev(file string) (NetDev, error) {
 			return netDev, err
 		}
 
-		netDev[line.Name] = *line
+		netDev[line.Name] = line
 	}
 
 	return netDev, s.Err()
@@ -86,91 +86,38 @@ func newNetDev(file string) (NetDev, error) {
 
 // parseLine parses a single line from the /proc/net/dev file. Header lines
 // must be filtered prior to calling this method.
-func (netDev NetDev) parseLine(rawLine string) (*NetDevLine, error) {
+func (netDev NetDev) parseLine(rawLine string) (NetDevLine, error) {
 	idx := strings.LastIndex(rawLine, ":")
 	if idx == -1 {
-		return nil, errors.New("invalid net/dev line, missing colon")
+		return NetDevLine{}, errors.New("invalid net/dev line, missing colon")
 	}
-	fields := strings.Fields(strings.TrimSpace(rawLine[idx+1:]))
-
-	var err error
-	line := &NetDevLine{}
+	var line NetDevLine
 
 	// Interface Name
 	line.Name = strings.TrimSpace(rawLine[:idx])
 	if line.Name == "" {
-		return nil, errors.New("invalid net/dev line, empty interface name")
+		return NetDevLine{}, errors.New("invalid net/dev line, empty interface name")
 	}
 
-	// RX
-	line.RxBytes, err = strconv.ParseUint(fields[0], 10, 64)
-	if err != nil {
-		return nil, err
+	counters := [...]*uint64{
+		&line.RxBytes, &line.RxPackets, &line.RxErrors, &line.RxDropped,
+		&line.RxFIFO, &line.RxFrame, &line.RxCompressed, &line.RxMulticast,
+		&line.TxBytes, &line.TxPackets, &line.TxErrors, &line.TxDropped,
+		&line.TxFIFO, &line.TxCollisions, &line.TxCarrier, &line.TxCompressed,
 	}
-	line.RxPackets, err = strconv.ParseUint(fields[1], 10, 64)
-	if err != nil {
-		return nil, err
+	n := 0
+	for field := range strings.FieldsSeq(rawLine[idx+1:]) {
+		value, err := strconv.ParseUint(field, 10, 64)
+		if err != nil {
+			return NetDevLine{}, err
+		}
+		*counters[n] = value
+		n++
+		if n == len(counters) {
+			return line, nil
+		}
 	}
-	line.RxErrors, err = strconv.ParseUint(fields[2], 10, 64)
-	if err != nil {
-		return nil, err
-	}
-	line.RxDropped, err = strconv.ParseUint(fields[3], 10, 64)
-	if err != nil {
-		return nil, err
-	}
-	line.RxFIFO, err = strconv.ParseUint(fields[4], 10, 64)
-	if err != nil {
-		return nil, err
-	}
-	line.RxFrame, err = strconv.ParseUint(fields[5], 10, 64)
-	if err != nil {
-		return nil, err
-	}
-	line.RxCompressed, err = strconv.ParseUint(fields[6], 10, 64)
-	if err != nil {
-		return nil, err
-	}
-	line.RxMulticast, err = strconv.ParseUint(fields[7], 10, 64)
-	if err != nil {
-		return nil, err
-	}
-
-	// TX
-	line.TxBytes, err = strconv.ParseUint(fields[8], 10, 64)
-	if err != nil {
-		return nil, err
-	}
-	line.TxPackets, err = strconv.ParseUint(fields[9], 10, 64)
-	if err != nil {
-		return nil, err
-	}
-	line.TxErrors, err = strconv.ParseUint(fields[10], 10, 64)
-	if err != nil {
-		return nil, err
-	}
-	line.TxDropped, err = strconv.ParseUint(fields[11], 10, 64)
-	if err != nil {
-		return nil, err
-	}
-	line.TxFIFO, err = strconv.ParseUint(fields[12], 10, 64)
-	if err != nil {
-		return nil, err
-	}
-	line.TxCollisions, err = strconv.ParseUint(fields[13], 10, 64)
-	if err != nil {
-		return nil, err
-	}
-	line.TxCarrier, err = strconv.ParseUint(fields[14], 10, 64)
-	if err != nil {
-		return nil, err
-	}
-	line.TxCompressed, err = strconv.ParseUint(fields[15], 10, 64)
-	if err != nil {
-		return nil, err
-	}
-
-	return line, nil
+	return NetDevLine{}, errors.New("invalid net/dev line, too few counters")
 }
 
 // Total aggregates the values across interfaces and returns a new NetDevLine.

@@ -27,7 +27,7 @@ func TestNetDevParseLine(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := NetDevLine{tc[i], 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}
-		if want != *have {
+		if want != have {
 			t.Errorf("want %v, have %v", want, have)
 		}
 	}
@@ -84,5 +84,27 @@ func TestProcNetDev(t *testing.T) {
 		if want, have := lines[line.Name], line; want != have {
 			t.Errorf("%s: want %v, have %v", line.Name, want, have)
 		}
+	}
+}
+
+func BenchmarkNetDevParseLine(b *testing.B) {
+	const row = "  eth0: 874354587 1036395 0 0 0 0 0 0 563352563 732147 0 0 0 0 0 0"
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := (NetDev{}).parseLine(row); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func TestNetDevCounterCount(t *testing.T) {
+	for _, row := range []string{"eth0:", "eth0: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15", "eth0: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 bad"} {
+		if _, err := (NetDev{}).parseLine(row); err == nil {
+			t.Errorf("expected error for %q", row)
+		}
+	}
+	line, err := (NetDev{}).parseLine("eth0: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 extra")
+	if err != nil || line.TxCompressed != 16 {
+		t.Fatalf("unexpected result with extra field: %v, %v", line, err)
 	}
 }

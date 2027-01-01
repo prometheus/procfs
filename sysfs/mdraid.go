@@ -16,6 +16,7 @@
 package sysfs
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -33,7 +34,7 @@ type Mdraid struct {
 	MetadataVersion string            // mdraid metadata version.
 	Disks           *uint64           // Number of devices in a fully functional array. Nil when unavailable (e.g. container/imsm/ddf, empty level, or empty raid_disks).
 	Components      []MdraidComponent // mdraid component devices.
-	UUID            string            // UUID of the array.
+	UUID            string            // UUID of the array. Empty when md/uuid does not exist (kernels before 5.9).
 
 	// The following item is only valid for raid0, 4, 5, 6 and 10.
 	ChunkSize uint64 // Chunk size
@@ -117,9 +118,10 @@ func (fs FS) Mdraids() ([]Mdraid, error) {
 			// If neither format matches, Disks remains nil.
 		}
 
+		// uuid was added in Linux 5.9. A missing file must not drop the rest of the array.
 		if val, err := parsers.SysReadFile(filepath.Join(path, "uuid")); err == nil {
 			md.UUID = val
-		} else {
+		} else if !errors.Is(err, os.ErrNotExist) {
 			return mdraids, err
 		}
 

@@ -421,5 +421,5 @@ func parseMemInfo(r io.Reader) (*Meminfo, error) {
 		}
 	}
 
-	return &m, nil
+	return &m, s.Err()
 }

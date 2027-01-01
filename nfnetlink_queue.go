@@ -67,7 +67,7 @@ func (fs FS) NFNetLinkQueue() ([]NFNetLinkQueue, error) {
 		}
 		queue = append(queue, *nFNetLinkQueue)
 	}
-	return queue, nil
+	return queue, scanner.Err()
 }
 
 // parseNFNetLinkQueueLine parses each line of the /proc/net/netfilter/nfnetlink_queue file.

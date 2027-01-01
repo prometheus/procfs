@@ -107,7 +107,7 @@ func (p Proc) procSMapsRollupManual() (ProcSMapsRollup, error) {
 		}
 	}
 
-	return smaps, nil
+	return smaps, scan.Err()
 }
 
 func (s *ProcSMapsRollup) parseLine(line string) error {

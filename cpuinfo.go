@@ -65,7 +65,7 @@ var (
 // CPUInfo returns information about current system CPUs.
 // See https://www.kernel.org/doc/Documentation/filesystems/proc.txt
 func (fs FS) CPUInfo() ([]CPUInfo, error) {
-	data, err := parsers.ReadFileNoStat(fs.proc.Path("cpuinfo"))
+	data, err := parsers.ReadAllNoStat(fs.proc.Path("cpuinfo"))
 	if err != nil {
 		return nil, err
 	}
